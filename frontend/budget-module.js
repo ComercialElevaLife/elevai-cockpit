@@ -104,7 +104,7 @@
     var campos = { budgetJson: JSON.stringify({ v: 1, linhas: limpas() }) };
     window.persistLeadFields(l.spid, campos, function () {
       l.budgetJson = campos.budgetJson; var raw = (window.STORE && STORE.leads || []).find(function (x) { return x.__id === l.spid; }); if (raw) raw.budgetJson = campos.budgetJson;
-      sujo = false; if (m) { m.style.color = '#2E7D5B'; m.textContent = 'Budget salvo.'; }
+      sujo = false; if (m) { m.style.color = '#2E7D5B'; m.textContent = 'Budget salvo.'; } try { if (window.cvRender) window.cvRender(); } catch (e) { }
     }, function () { if (m) { m.style.color = '#B23A48'; m.textContent = 'Não consegui salvar. Tente de novo.'; } });
   }
   function carregar() {
