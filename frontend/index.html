@@ -4037,16 +4037,29 @@ function _fvResumoImpl(l){
   }catch(e){return '';}
 }
 function _fvCorpoExtra(l){return {resumo:_fvResumoImpl(l),cargo:_cvV('cv-cargo'),perfil:_cvV('cv-perfil'),cargaHoraria:_cvV('cv-cargahor')};}
-function verInfoEnviada(){
-  var l=_cvLead();if(!l)return;
+function verInfoEnviada(id){
+  var l=(id!=null)?_allLeads().find(function(x){return x.id===id;}):_cvLead();if(!l)return;
   var o=el('ov-venda-env');
-  if(!o){o=document.createElement('div');o.className='ov';o.id='ov-venda-env';o.innerHTML='<div class="mdl" style="max-width:760px"><div class="mh"><h3>👁 Informações da venda comunicada</h3><button class="x" onclick="document.getElementById(\'ov-venda-env\').classList.remove(\'on\')">&times;</button></div><div class="mb" id="ov-venda-env-b" style="font-size:13px;line-height:1.5"></div><div class="mf"><button class="btn gh" onclick="document.getElementById(\'ov-venda-env\').classList.remove(\'on\')">Fechar</button></div></div>';document.body.appendChild(o);}
-  var pend=[];try{pend=(JSON.parse(l.pendencias||'{}').itens)||[];}catch(e){}
-  var t=(el('cv-out')||{}).value||'';
-  var h='<p><b>'+(l.comunicadoEm?'✔ Comunicado enviado em '+esc(_cvQuando(l.comunicadoEm))+(l.comunicadoPor?' por '+esc(l.comunicadoPor):''):'Ainda não enviado')+'</b></p>';
-  h+='<p><b>Pendências permitidas no envio:</b> '+(pend.length?'<br>• '+pend.map(esc).join('<br>• '):'nenhuma')+'</p>';
-  h+='<p><b>Segue para a Implantação (etapa 1, sem valores/remuneração):</b><br>'+(esc(_fvResumoImpl(l))||'—')+'</p>';
-  h+='<p><b>Texto do Teams</b> <span style="color:#8A7A78">(reconstruído com os dados atuais do card)</span></p><pre style="white-space:pre-wrap;font-family:inherit;font-size:12.5px;background:#FAF5F5;border-radius:8px;padding:10px">'+esc(t)+'</pre>';
+  if(!o){o=document.createElement('div');o.className='ov';o.id='ov-venda-env';o.innerHTML='<div class="mdl" style="max-width:780px"><div class="mh"><h3>👁 Tudo o que foi compartilhado desta venda</h3><button class="x" onclick="document.getElementById(\'ov-venda-env\').classList.remove(\'on\')">&times;</button></div><div class="mb" id="ov-venda-env-b" style="font-size:13px;line-height:1.5;max-height:70vh;overflow:auto"></div><div class="mf"><button class="btn gh" onclick="document.getElementById(\'ov-venda-env\').classList.remove(\'on\')">Fechar</button></div></div>';document.body.appendChild(o);}
+  var fi=_ftJ(l.vendaFicha)||{},ft=_ftJ(l.ftDados)||{},pend=[];
+  try{pend=(JSON.parse(l.pendencias||'{}').itens)||[];}catch(e){}
+  var ROT={cidade:'Cidade',uf:'UF',area:'Área',tipo:'Serviço',resumo:'Resumo',volume:'Volume',escopo:'Escopo',inicio:'Início',horarios:'Horários e frequência',focais:'Pontos focais',fat:'Faturamento (observações)',docs:'Requisitos operacionais',cargo:'Cargo vendido',perfil:'Perfil/nível',cargahor:'Carga horária (h/sem)',coord:'Coordenador'};
+  var lin=function(rot,v){return String(v==null?'':v).trim()?'<tr><td style="color:#8A7A78;padding:2px 10px 2px 0;vertical-align:top;white-space:nowrap">'+esc(rot)+'</td><td style="padding:2px 0">'+esc(v).replace(/\n/g,'<br>')+'</td></tr>':'';};
+  var sec=function(tt,corpo){return '<div style="border:1px solid #EADDE0;border-radius:10px;padding:10px 12px;margin:0 0 10px;background:#fff"><div style="font-weight:700;color:#5E2A30;margin-bottom:4px">'+tt+'</div>'+corpo+'</div>';};
+  var h='';
+  h+=sec('1. Comunicado (Teams)',(l.comunicadoEm?'<p style="margin:0 0 4px">✔ Enviado em '+esc(_cvQuando(l.comunicadoEm))+(l.comunicadoPor?' por '+esc(l.comunicadoPor):'')+'</p>':'<p style="margin:0 0 4px">Ainda não enviado.</p>')
+    +'<p style="margin:0">Pendências permitidas no envio: '+(pend.length?'<br>• '+pend.map(esc).join('<br>• '):'nenhuma')+'</p>');
+  h+=sec('2. Dados da venda (ficha do comunicado)','<table style="border-collapse:collapse">'+Object.keys(ROT).map(function(k){return lin(ROT[k],fi[k]);}).join('')+lin('Data da venda',l.dataVenda?_fvBR(l.dataVenda):'')+lin('Evidência',(l.evidenciaTipo||'')+(l.evidencia?': '+l.evidencia:''))+'</table>');
+  h+=sec('3. Faturamento / contrato (enviado ao Financeiro)','<table style="border-collapse:collapse">'+Object.keys(_FT_ROT).map(function(k){return lin(_FT_ROT[k],ft[k]);}).join('')+lin('Cliente',l.cliente)+lin('Razão social',l.razaoSocial)+lin('CNPJ',l.cnpj)+'</table>');
+  var imp=[];
+  if(fi.tipo)imp.push('Serviço: '+fi.tipo);if(fi.cargo)imp.push('Cargo vendido: '+fi.cargo+(fi.perfil?' ('+fi.perfil+')':''));if(fi.cargahor)imp.push('Carga horária: '+fi.cargahor+'h/sem');
+  if(fi.volume)imp.push('Volume: '+fi.volume);if(fi.escopo)imp.push('Escopo: '+fi.escopo);if(fi.resumo)imp.push('Resumo: '+fi.resumo);
+  var loc=[fi.cidade,fi.uf].filter(Boolean).join('/');if(loc)imp.push('Local: '+loc);if(l.endereco)imp.push('Endereço: '+l.endereco);
+  if(fi.inicio)imp.push('Início: '+fi.inicio);if(fi.horarios)imp.push('Horários: '+fi.horarios);if(fi.focais)imp.push('Pontos focais: '+String(fi.focais).split('\n').map(function(x){return x.trim();}).filter(Boolean).join('; '));
+  if(pend.length)imp.push('Pendências do comunicado: '+pend.join('; '));
+  h+=sec('4. Implantação (etapa 1 do painel — sem valores/remuneração)',imp.length?'<p style="margin:0">'+imp.map(esc).join('<br>')+'</p>':'<p style="margin:0">—</p>');
+  var t=(_cvId===l.id&&el('cv-out'))?el('cv-out').value:'';
+  h+=sec('5. Texto do Teams',t?'<pre style="white-space:pre-wrap;font-family:inherit;font-size:12.5px;background:#FAF5F5;border-radius:8px;padding:10px;margin:0">'+esc(t)+'</pre><div style="color:#8A7A78;font-size:11.5px">Reconstruído com os dados atuais do card (o SIGE não guarda o texto exato enviado).</div>':'<p style="margin:0">Para ver o texto do Teams, abra "Reenviar aviso" (ele monta o texto com os dados atuais do card).</p>');
   el('ov-venda-env-b').innerHTML=h;o.classList.add('on');
 }
 window.verInfoEnviada=verInfoEnviada;
@@ -5843,7 +5856,7 @@ function openDrawer(id){curId=id;
      <!-- 24/09/2026 (v2): botão "🗄 Inativar/↩ Reativar" removido -- arrastar pra Pausada (dormir)
           e de Pausada pra Reativar (acordar) cobrem o mesmo papel, ver COLS/drop(). -->
      <button class="btn ghost" style="color:#B0463F;border-color:#B0463F" onclick="delLead(${id})">🗑 Excluir</button>
-     ${l.status==='VENDIDA'?`<button class="btn ghost" onclick="abrirComunicacaoVenda(${id})" title="Gerar o texto completo de anúncio da venda (modelo do Léo) pra copiar e colar no Teams">📣 Nova comunicação de venda</button><button class="btn ghost" onclick="reenviarVenda(${id})" title="Reenviar/atualizar o aviso desta venda no Teams">✏️ Reenviar aviso</button><button class="btn ghost" style="color:#B0463F;border-color:#B0463F" onclick="retratarVenda(${id})" title="Postar no Teams que a venda anterior deve ser desconsiderada (teste/cancelada)">🗑️ Retratar aviso</button>`:''}
+     ${l.status==='VENDIDA'?`<button class="btn ghost" onclick="verInfoEnviada(${id})" title="Ver tudo o que foi compartilhado desta venda (Teams, Implantação, Faturamento)">👁 Ver informações enviadas</button><button class="btn ghost" onclick="abrirComunicacaoVenda(${id})" title="Gerar o texto completo de anúncio da venda (modelo do Léo) pra copiar e colar no Teams">📣 Nova comunicação de venda</button><button class="btn ghost" onclick="reenviarVenda(${id})" title="Reenviar/atualizar o aviso desta venda no Teams">✏️ Reenviar aviso</button><button class="btn ghost" style="color:#B0463F;border-color:#B0463F" onclick="retratarVenda(${id})" title="Postar no Teams que a venda anterior deve ser desconsiderada (teste/cancelada)">🗑️ Retratar aviso</button>`:''}
    </div>
    ${l.alteradoEm?`<div class="fld"><b>Alterado em</b> ${fmtAlt(l.alteradoEm)} por ${l.alteradoPor||'—'}</div>`:''}
    </div>
