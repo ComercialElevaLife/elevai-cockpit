@@ -1103,7 +1103,7 @@ td .up{color:var(--ok);font-weight:700}
     <div id="cv-chk" style="display:flex;flex-wrap:wrap;gap:6px;margin:8px 0"></div>
     <label>Pré-visualização (este texto vai ao Teams e pode ser editado; mantenha @Nome para marcar a pessoa) <a href="#" onclick="cvOutRestaurar();return false">↺ restaurar texto automático</a><textarea id="cv-out" rows="15" style="font-family:inherit;font-size:12.5px" oninput="cvOutEdit()"></textarea></label>
   </div>
-  <div class="mf"><button class="btn gh" onclick="document.getElementById('ov-venda').classList.remove('on')">Fechar</button><button class="btn gh" onclick="copiarDadosVenda()" title="Dados estruturados (JSON)">{ } Copiar dados</button><button class="btn gh" onclick="enviarParaImplantacao()" title="Abre o painel de Implantação já com os dados da venda para você revisar e confirmar">🚀 Enviar para Implantação</button><button class="btn gh" onclick="enviarParaFaturamento()" title="Abre o sistema de Faturamento já com cliente, contrato e serviço para você revisar e confirmar (inclui valor mensal)">💲 Enviar para Faturamento</button><button class="btn gh" onclick="testarMarcacoesTeams()" title="Posta no canal uma mensagem de TESTE para conferir as marcações (@). Depois você apaga no Teams.">🧪 Testar marcações</button><button class="btn gh" onclick="copiarComunicacaoVenda()">📋 Copiar texto</button><button class="btn" id="fv-go" onclick="fluxoVendaRodar()" title="Grava a ficha no card, lança no Faturamento, envia o comunicado ao Teams e abre a Implantação, tudo de uma vez. Se faltar campo obrigatório, nada é disparado e o campo é destacado.">▶ Fechar venda e disparar tudo</button><button class="btn gh" id="cv-send" onclick="enviarComunicacaoVenda()" title="Avulso: só o comunicado ao Teams">Só o Teams</button></div>
+  <div class="mf"><button class="btn gh" onclick="document.getElementById('ov-venda').classList.remove('on')">Fechar</button><button class="btn gh" onclick="verInfoEnviada()" title="Mostra o que foi comunicado e o que segue para a Implantação">👁 Ver informações enviadas</button><button class="btn gh" onclick="copiarDadosVenda()" title="Dados estruturados (JSON)">{ } Copiar dados</button><button class="btn gh" onclick="enviarParaImplantacao()" title="Abre o painel de Implantação já com os dados da venda para você revisar e confirmar">🚀 Enviar para Implantação</button><button class="btn gh" onclick="enviarParaFaturamento()" title="Abre o sistema de Faturamento já com cliente, contrato e serviço para você revisar e confirmar (inclui valor mensal)">💲 Enviar para Faturamento</button><button class="btn gh" onclick="testarMarcacoesTeams()" title="Posta no canal uma mensagem de TESTE para conferir as marcações (@). Depois você apaga no Teams.">🧪 Testar marcações</button><button class="btn gh" onclick="copiarComunicacaoVenda()">📋 Copiar texto</button><button class="btn" id="fv-go" onclick="fluxoVendaRodar()" title="Grava a ficha no card, lança no Faturamento, envia o comunicado ao Teams e abre a Implantação, tudo de uma vez. Se faltar campo obrigatório, nada é disparado e o campo é destacado.">▶ Fechar venda e disparar tudo</button><button class="btn gh" id="cv-send" onclick="enviarComunicacaoVenda()" title="Avulso: só o comunicado ao Teams">Só o Teams</button></div>
 </div></div>
 
 <script>
@@ -3996,7 +3996,7 @@ function _fvImpl(l,usr,done){
       usados[f.toLowerCase()]=1;
       var lc=g.loc[nm]||{};return {nome:f,cidade:lc.cid||cidade,uf:lc.uf||uf,data:data};
     });
-    var corpo={modo:'gravar',cliente:l.cliente||'',area:g.area,tipoVenda:tv,usuario:(usr&&usr.email)||'',empresa:l.razaoSocial||l.cliente||'',cnpj:g.cnpj||l.cnpj||'',coordenadorEmail:_cvV('ft-coordmail')||'',statusEtapa1:_fvStE1(),unidades:us};
+    var corpo={modo:'gravar',cliente:l.cliente||'',area:g.area,tipoVenda:tv,usuario:(usr&&usr.email)||'',empresa:l.razaoSocial||l.cliente||'',cnpj:g.cnpj||l.cnpj||'',coordenadorEmail:_cvV('ft-coordmail')||'',statusEtapa1:_fvStE1(),unidades:us};Object.assign(corpo,_fvCorpoExtra(l));
     return fetch('/api/implantacao-sync',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(corpo)}).then(function(r){return r.json();}).then(function(j){
       var rot='Implantação '+g.n+' ('+g.area+(g.un.filter(Boolean).length?', '+g.un.filter(Boolean).join(' + '):'')+')';
       if(!j||!j.ok){rel.push(rot+': erro — '+String((j&&j.error)||'erro no servidor'));parou=true;return;}
@@ -4014,6 +4014,42 @@ function _fvImpl(l,usr,done){
   });
 }
 /* 19/11/2026 — Léo: ao enviar, a etapa 1 do painel (Vendas) vira Concluída se não restou pendência, ou Em andamento se o comunicado foi com pendência. */
+/* 01/12/2026 — Léo: (a) resumo NÃO confidencial da venda segue para a etapa 1 do painel de Implantação (sem remuneração/budget); (b) botão "Ver informações enviadas" no comunicado. */
+function _fvResumoImpl(l){
+  try{
+    var P=[],un=[_cvV('cv-cidade'),_cvV('cv-uf')].filter(Boolean).join('/');
+    if(_cvV('cv-tipo'))P.push('Serviço: '+_cvV('cv-tipo'));
+    if(_cvV('cv-cargo'))P.push('Cargo vendido: '+_cvV('cv-cargo')+(_cvV('cv-perfil')?' ('+_cvV('cv-perfil')+')':''));
+    if(_cvV('cv-cargahor'))P.push('Carga horária: '+_cvV('cv-cargahor')+'h/sem');
+    if(_cvV('cv-volume'))P.push('Volume: '+_cvV('cv-volume'));
+    if(_cvV('cv-escopo'))P.push('Escopo: '+_cvV('cv-escopo'));
+    if(_cvV('cv-resumo'))P.push('Resumo: '+_cvV('cv-resumo'));
+    if(un)P.push('Local: '+un);
+    if(_cvV('cv-endereco'))P.push('Endereço: '+_cvV('cv-endereco'));
+    if(_cvV('cv-inicio'))P.push('Início: '+_cvV('cv-inicio'));
+    if(_cvV('cv-horarios'))P.push('Horários: '+_cvV('cv-horarios'));
+    var foc=_cvV('cv-focais').split('\n').map(function(x){return x.trim();}).filter(Boolean).join('; ');
+    if(foc)P.push('Pontos focais: '+foc);
+    if(l&&l.dataVenda)P.push('Venda em '+_fvBR(l.dataVenda)+(l.evidenciaTipo?' ('+l.evidenciaTipo+(l.evidencia?': '+l.evidencia:'')+')':''));
+    var pe=_fvPend().map(function(r){return r[1];});
+    if(pe.length)P.push('Pendências do comunicado: '+pe.join('; '));
+    return P.join(' | ').slice(0,1800);
+  }catch(e){return '';}
+}
+function _fvCorpoExtra(l){return {resumo:_fvResumoImpl(l),cargo:_cvV('cv-cargo'),perfil:_cvV('cv-perfil'),cargaHoraria:_cvV('cv-cargahor')};}
+function verInfoEnviada(){
+  var l=_cvLead();if(!l)return;
+  var o=el('ov-venda-env');
+  if(!o){o=document.createElement('div');o.className='ov';o.id='ov-venda-env';o.innerHTML='<div class="mdl" style="max-width:760px"><div class="mh"><h3>👁 Informações da venda comunicada</h3><button class="x" onclick="document.getElementById(\'ov-venda-env\').classList.remove(\'on\')">&times;</button></div><div class="mb" id="ov-venda-env-b" style="font-size:13px;line-height:1.5"></div><div class="mf"><button class="btn gh" onclick="document.getElementById(\'ov-venda-env\').classList.remove(\'on\')">Fechar</button></div></div>';document.body.appendChild(o);}
+  var pend=[];try{pend=(JSON.parse(l.pendencias||'{}').itens)||[];}catch(e){}
+  var t=(el('cv-out')||{}).value||'';
+  var h='<p><b>'+(l.comunicadoEm?'✔ Comunicado enviado em '+esc(_cvQuando(l.comunicadoEm))+(l.comunicadoPor?' por '+esc(l.comunicadoPor):''):'Ainda não enviado')+'</b></p>';
+  h+='<p><b>Pendências permitidas no envio:</b> '+(pend.length?'<br>• '+pend.map(esc).join('<br>• '):'nenhuma')+'</p>';
+  h+='<p><b>Segue para a Implantação (etapa 1, sem valores/remuneração):</b><br>'+(esc(_fvResumoImpl(l))||'—')+'</p>';
+  h+='<p><b>Texto do Teams</b> <span style="color:#8A7A78">(reconstruído com os dados atuais do card)</span></p><pre style="white-space:pre-wrap;font-family:inherit;font-size:12.5px;background:#FAF5F5;border-radius:8px;padding:10px">'+esc(t)+'</pre>';
+  el('ov-venda-env-b').innerHTML=h;o.classList.add('on');
+}
+window.verInfoEnviada=verInfoEnviada;
 function _fvStE1(){try{return _fvFaltamTudo().length?'Em andamento':'Concluido';}catch(e){return 'Em andamento';}}
 function _fvStTxt(j){return (j&&j.statusEtapa1)?' Etapa 1 (Vendas) no painel: '+(j.statusEtapa1==='Concluido'?'Concluída':'Em andamento (há pendências)')+'.':'';}
 function _fvImpl1(l,usr,done){
@@ -4026,7 +4062,7 @@ function _fvImpl1(l,usr,done){
   var area=_CV_AREA_PAINEL[cod]||'',uf=_cvV('cv-uf').toUpperCase(),cidade=_cvV('cv-cidade');
   if(!area||!/^[A-Z]{2}$/.test(uf)||!cidade){antigo('Faltam dados para criar direto (área, cidade ou UF).');return;}
   var tv={UPSELL:'Up Sell',CROSS:'Cross Sell',NOVA:'Nova Venda'}[((_natInfo(l)||{}).k)||'']||'';
-  var corpo={modo:'gravar',cliente:l.cliente||'',area:area,tipoVenda:tv,usuario:(usr&&usr.email)||'',empresa:l.razaoSocial||l.cliente||'',cnpj:l.cnpj||'',coordenadorEmail:_cvV('ft-coordmail')||'',statusEtapa1:_fvStE1(),unidades:[{nome:_cvUn(l),cidade:cidade,uf:uf,data:_fvAbertura(l)}]};
+  var corpo={modo:'gravar',cliente:l.cliente||'',area:area,tipoVenda:tv,usuario:(usr&&usr.email)||'',empresa:l.razaoSocial||l.cliente||'',cnpj:l.cnpj||'',coordenadorEmail:_cvV('ft-coordmail')||'',statusEtapa1:_fvStE1(),unidades:[{nome:_cvUn(l),cidade:cidade,uf:uf,data:_fvAbertura(l)}]};Object.assign(corpo,_fvCorpoExtra(l));
   fetch('/api/implantacao-sync',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(corpo)}).then(function(r){return r.json();}).then(function(j){
     if(!j||!j.ok){antigo('A criação direta falhou ('+String((j&&j.error)||'erro no servidor')+').');return;}
     if(j.live===false){antigo('A criação direta está desligada no servidor.');return;}
