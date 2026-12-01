@@ -3434,7 +3434,10 @@ function _cvNomeDe(email){var e=String(email||'').toLowerCase(),M={'leonardo@ele
 function _cvUsuario(cb){if(_cvU){cb(_cvU);return;}fetch('/.auth/me').then(function(r){return r.json();}).then(function(d){var cp=d&&d.clientPrincipal,em=(cp&&cp.userDetails)||'';_cvU={email:em,nome:_cvNomeDe(em)};cb(_cvU);}).catch(function(){cb(null);});}
 function _cvData(d){var m=/^(\d{4})-(\d{2})-(\d{2})/.exec(String(d||''));return m?m[3]+'/'+m[2]+'/'+m[1]:String(d||'');}
 function _cvQuando(iso){try{return new Date(iso).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'});}catch(e){return String(iso||'');}}
-function _cvV(id){var e=el(id);return e?String(e.value||'').trim():'';}
+function _cvV(id){var e=el(id);if(e)return String(e.value||'').trim();
+  /* 01/12/2026 — comunicado fechado: lê da ficha salva no lead (antes voltava vazio e o reenvio apagava a ficha) */
+  try{if(/^cv-/.test(id)){var l=_cvLead(),fi=l&&_ftJ(l.vendaFicha);if(fi&&fi[id.slice(3)]!=null)return String(fi[id.slice(3)]).trim();}}catch(x){}
+  return '';}
 function _cvEst(v){v=String(v||'').trim();if(!v||/^(a confirmar|n[aã]o informado)$/i.test(v))return 'P';if(/^n[aã]o aplic[aá]vel/i.test(v))return 'NA';return 'C';}
 function _cvTxt(v){return _cvEst(v)==='P'?'A confirmar':String(v).trim();}
 function _cvLead(){return _allLeads().find(function(x){return x.id===_cvId;});}
@@ -4002,6 +4005,7 @@ function _fvImpl(l,usr,done){
       if(!j||!j.ok){rel.push(rot+': erro — '+String((j&&j.error)||'erro no servidor'));parou=true;return;}
       if(j.live===false){rel.push(rot+': criação direta desligada no servidor');parou=true;return;}
       if(j.gravou){criou++;rel.push(rot+': criada ('+j.etapasCriadas+' etapas).'+_fvStTxt(j));return;}
+      var _av=_fvAvisoErro(j);if(_av){rel.push(rot+': erro — '+_av);parou=true;return;}
       rel.push(rot+((j.atualizadas&&j.atualizadas.length)?': já existia;'+_fvStTxt(j):': já existia, nada novo.'));
     }).catch(function(){rel.push('Implantação '+g.n+': falha de rede.');parou=true;});
   };
@@ -4063,6 +4067,7 @@ function verInfoEnviada(id){
   el('ov-venda-env-b').innerHTML=h;o.classList.add('on');
 }
 window.verInfoEnviada=verInfoEnviada;
+function _fvAvisoErro(j){var a=(j&&j.avisos)||[];for(var i=0;i<a.length;i++)if(/não consegui/i.test(String(a[i])))return String(a[i]);return '';}
 function _fvStE1(){try{return _fvFaltamTudo().length?'Em andamento':'Concluido';}catch(e){return 'Em andamento';}}
 function _fvStTxt(j){return (j&&j.statusEtapa1)?' Etapa 1 (Vendas) no painel: '+(j.statusEtapa1==='Concluido'?'Concluída':'Em andamento (há pendências)')+'.':'';}
 function _fvImpl1(l,usr,done){
@@ -4080,7 +4085,8 @@ function _fvImpl1(l,usr,done){
     if(!j||!j.ok){antigo('A criação direta falhou ('+String((j&&j.error)||'erro no servidor')+').');return;}
     if(j.live===false){antigo('A criação direta está desligada no servidor.');return;}
     if(j.gravou){done({s:'ok',msg:'Implantação criada direto na lista: '+j.etapasCriadas+' etapas (Day Zero '+_fvBR(_fvAbertura(l))+'; a etapa 1 vence em 1 dia útil). O responsável pela etapa 1 é avisado no Teams e por e-mail.'+_fvStTxt(j)});return;}
-    done({s:'ok',msg:(j.atualizadas&&j.atualizadas.length)?('Já existia a implantação;'+_fvStTxt(j)):'Já existia implantação com esse nome. Nada novo foi gravado.'});
+    var _av=_fvAvisoErro(j);if(_av){done({s:'erro',msg:_av});return;}
+    done({s:'ok',msg:(j.atualizadas&&j.atualizadas.length)?('Já existia a implantação;'+_fvStTxt(j)+((j.avisos&&j.avisos.length)?' '+j.avisos.join(' '):'')):'Já existia implantação com esse nome. Nada novo foi gravado.'});
   }).catch(function(){antigo('Falha de rede ao criar a implantação.');});
 }
 function fluxoVendaRodar(){
@@ -4441,7 +4447,7 @@ function ftSalvar(){
 }
 /* 01/12/2026 — Léo: toda alteração de escopo/budget/valor depois do envio precisa chegar à Implantação (etapa 1) e ao RH. implEnviado guarda o que foi enviado; se o card mudar depois, aparece o alerta e o botão de atualizar. */
 function _implChave(l){
-  var fi=_ftJ(l.vendaFicha)||{},bj=_ftJ(l.budgetJson)||{},c={};
+  var fi=_ftJ(l.vendaFicha)||{},raw=((typeof STORE!=='undefined'&&STORE.leads)||[]).find(function(x){return String(x.__id)===String(l.id);}),bj=_ftJ(l.budgetJson||(raw&&raw.budgetJson))||{},c={};
   ['tipo','cargo','perfil','cargahor','volume','escopo','resumo','horarios','inicio','cidade','uf','focais'].forEach(function(k){c[k]=String(fi[k]==null?'':fi[k]).trim();});
   c.valorMensal=(l.valorMensal!=null&&l.valorMensal!=='')?String(Number(l.valorMensal)):'';
   c.budget=JSON.stringify(Array.isArray(bj.linhas)?bj.linhas:[]);
@@ -4461,11 +4467,10 @@ function _implMarcar(l,usr,ok){
 function atualizarImplantacao(){
   var l=_cvLead();if(!l)return;
   _cvUsuario(function(usr){
-    _ftGravar(l,_fvCamposCard(l),function(){
-      _fvImpl(l,usr,function(r){
-        if(r&&r.s==='ok'){_implMarcar(l,usr,function(){cvRender();});}
-        if(typeof toast==='function')toast((r&&r.msg)||'Atualização enviada.');
-      });
+    /* usa a ficha já salva no lead (não regrava a ficha: o comunicado pode estar fechado) */
+    _fvImpl(l,usr,function(r){
+      if(r&&r.s==='ok'){_implMarcar(l,usr,function(){cvRender();});}
+      if(typeof toast==='function')toast((r&&r.msg)||'Atualização enviada.');
     });
   });
 }
