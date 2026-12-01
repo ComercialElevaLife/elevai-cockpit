@@ -223,10 +223,10 @@ module.exports = async function (context, req) {
           if (n === 1 && P[1]) campos.field_10 = iso(P[1]);
           if (n === 1 && stE1) { campos.field_12 = stE1; if (stE1 === 'Concluido') campos.field_11 = iso(new Date()) + 'T12:00:00Z'; }
           ['field_7', 'field_8', 'field_9', 'field_13'].forEach(function (c) { if (nomesG[c] && m.f[c] !== undefined && m.f[c] !== null && m.f[c] !== '') campos[c] = m.f[c]; });
-          if (n === 1 && nomesG.field_13) campos.field_13 = 'Criada pelo SIGE por ' + (s(p.usuario) || 'SIGE') + ' em ' + iso(new Date()) + (s(m.f.field_13) ? ' | ' + s(m.f.field_13) : '');
+          if (n === 1 && nomesG.field_13) campos.field_13 = 'Criada pelo SIGE por ' + (s(p.usuario) || 'SIGE') + ' em ' + iso(new Date()) + (s(p.resumo) ? ' | ' + s(p.resumo).slice(0, 1800) : '') + (s(m.f.field_13) ? ' | ' + s(m.f.field_13) : '');
           const extra = { EmailResponsavel: emailEtapa(visual ? 'RH' : areaResp, p.area, s(p.tipoVenda), s(p.usuario)), EmailCoordenador: s(p.coordenadorEmail), CriadoPor: s(p.usuario) || 'SIGE',
             TipoVenda: s(p.tipoVenda), Unidade: s(u.nome), Empresa: s(p.empresa), CNPJ: s(p.cnpj), UFPrestacaoServico: s(u.uf),
-            Cargo: s(p.cargo), NumeroVagas: BG ? BG.nVagas : '', BudgetMo: BG ? BUD.r2(BG.total.moMes) : '', BudgetBen: BG ? BUD.r2(BG.total.ben) : '', BudgetCustos: BG ? BUD.r2(BG.total.custos) : '' };
+            Cargo: s(p.cargo), PerfilProfissional: s(p.perfil), CargaHorariaSemanal: (parseFloat(String(p.cargaHoraria).replace(',', '.')) || ''), NumeroVagas: BG ? BG.nVagas : '', BudgetMo: BG ? BUD.r2(BG.total.moMes) : '', BudgetBen: BG ? BUD.r2(BG.total.ben) : '', BudgetCustos: BG ? BUD.r2(BG.total.custos) : '' };
           Object.keys(extra).forEach(function (c) { if (nomesG[c] && extra[c]) campos[c] = extra[c]; });
           try {
             const r = await g.graph('POST', '/sites/' + sidG + '/lists/' + LISTA_ID + '/items', { fields: campos });
