@@ -219,10 +219,14 @@ module.exports = async function (context, req) {
               if (resumo && nomesG.field_13) {
                 const marca = ' | Venda (SIGE): ', obs = s(cur.field_13), ix = obs.indexOf(marca);
                 const base = ix >= 0 ? obs.slice(0, ix) : obs, atualSige = ix >= 0 ? obs.slice(ix + marca.length) : '';
-                if (atualSige !== resumo) { up2.field_13 = base + marca + resumo; escopoMudou = true; }
+                // field_13 é texto de linha única com limite de 255 caracteres no SharePoint (estourar = PATCH recusado). Mantém o resumo inteiro e corta o que for do modelo.
+                const baseOk = base.slice(0, Math.max(0, 255 - marca.length - Math.min(resumo.length, 150)));
+                const novo = (baseOk + marca + resumo).slice(0, 255);
+                if (novo !== obs) { up2.field_13 = novo; escopoMudou = atualSige !== resumo.slice(0, 255 - baseOk.length - marca.length); }
               }
               const ext2 = { Cargo: s(p.cargo), PerfilProfissional: s(p.perfil), CargaHorariaSemanal: (parseFloat(String(p.cargaHoraria).replace(',', '.')) || ''),
                 NumeroVagas: BG ? BG.nVagas : '', BudgetMo: BG ? BUD.r2(BG.total.moMes) : '', BudgetBen: BG ? BUD.r2(BG.total.ben) : '', BudgetCustos: BG ? BUD.r2(BG.total.custos) : '' };
+              ['Cargo', 'PerfilProfissional'].forEach(function (c) { ext2[c] = String(ext2[c] || '').slice(0, 255); });
               Object.keys(ext2).forEach(function (c) { if (nomesG[c] && ext2[c] && String(cur[c] || '') !== String(ext2[c])) up2[c] = ext2[c]; });
               const budgetNovo = BG && !cur.BudgetMo;
               const budgetMudou = !!(BG && cur.BudgetMo && (String(cur.BudgetMo) !== String(BUD.r2(BG.total.moMes)) || String(cur.BudgetBen || '') !== String(BUD.r2(BG.total.ben)) || String(cur.BudgetCustos || '') !== String(BUD.r2(BG.total.custos))));
@@ -237,7 +241,7 @@ module.exports = async function (context, req) {
                 avisosG.push(nomeFinal + (budgetNovo ? ': budget gravado na etapa 1 e aviso confidencial enviado ao RH.' : ': escopo/budget atualizado na etapa 1 e RH avisado.'));
               }
             }
-          } catch (e) { avisosG.push(nomeFinal + ': não consegui completar a etapa 1 com o budget/resumo (' + (e && e.message ? String(e.message).slice(0, 120) : e) + ').'); }
+          } catch (e) { avisosG.push(nomeFinal + ': não consegui completar a etapa 1 com o budget/resumo (' + (e && e.message ? String(e.message).slice(0, 400) : e) + ').'); }
           continue;
         }
         let ab = parseData(u.data);
@@ -252,7 +256,7 @@ module.exports = async function (context, req) {
           if (n === 1 && P[1]) campos.field_10 = iso(P[1]);
           if (n === 1 && stE1) { campos.field_12 = stE1; if (stE1 === 'Concluido') campos.field_11 = iso(new Date()) + 'T12:00:00Z'; }
           ['field_7', 'field_8', 'field_9', 'field_13'].forEach(function (c) { if (nomesG[c] && m.f[c] !== undefined && m.f[c] !== null && m.f[c] !== '') campos[c] = m.f[c]; });
-          if (n === 1 && nomesG.field_13) campos.field_13 = 'Criada pelo SIGE por ' + (s(p.usuario) || 'SIGE') + ' em ' + iso(new Date()) + (s(p.resumo) ? ' | Venda (SIGE): ' + s(p.resumo).slice(0, 1800) : '') + (s(m.f.field_13) ? ' | ' + s(m.f.field_13) : '');
+          if (n === 1 && nomesG.field_13) campos.field_13 = 'Criada pelo SIGE por ' + (s(p.usuario) || 'SIGE') + ' em ' + iso(new Date()) + (s(p.resumo) ? ' | Venda (SIGE): ' + s(p.resumo) : '') + (s(m.f.field_13) ? ' | ' + s(m.f.field_13) : ''); if (n === 1 && nomesG.field_13) campos.field_13 = String(campos.field_13).slice(0, 255);
           const extra = { EmailResponsavel: emailEtapa(visual ? 'RH' : areaResp, p.area, s(p.tipoVenda), s(p.usuario)), EmailCoordenador: s(p.coordenadorEmail), CriadoPor: s(p.usuario) || 'SIGE',
             TipoVenda: s(p.tipoVenda), Unidade: s(u.nome), Empresa: s(p.empresa), CNPJ: s(p.cnpj), UFPrestacaoServico: s(u.uf),
             Cargo: s(p.cargo), PerfilProfissional: s(p.perfil), CargaHorariaSemanal: (parseFloat(String(p.cargaHoraria).replace(',', '.')) || ''), NumeroVagas: BG ? BG.nVagas : '', BudgetMo: BG ? BUD.r2(BG.total.moMes) : '', BudgetBen: BG ? BUD.r2(BG.total.ben) : '', BudgetCustos: BG ? BUD.r2(BG.total.custos) : '' };
@@ -277,7 +281,7 @@ module.exports = async function (context, req) {
             body: { contentType: 'HTML', content: BUD.emailHtml(BG, { cliente: clienteG, area: p.area, tipoVenda: p.tipoVenda, cargo: p.cargo, perfil: p.perfil }) },
             toRecipients: [{ emailAddress: { address: RH_TO } }] }, saveToSentItems: true });
           avisosG.push('Aviso confidencial com o Budget enviado ao RH.');
-        } catch (e) { avisosG.push('Não consegui enviar o aviso do Budget ao RH (' + (e && e.message ? String(e.message).slice(0, 120) : e) + ').'); }
+        } catch (e) { avisosG.push('Não consegui enviar o aviso do Budget ao RH (' + (e && e.message ? String(e.message).slice(0, 400) : e) + ').'); }
       }
       try { AUD.registrar(req, 'gravou', { entidade: 'implantacao', registroId: clienteG, resumo: 'Criou implantação (' + clienteG + ')', detalhe: criadas.length + ' etapa(s); ' + puladas.length + ' unidade(s) puladas' }); } catch (e) { /* auditoria é best-effort */ }
       context.res = json(200, { ok: true, modo: 'gravar', gravou: criadas.length > 0, live: true, etapasCriadas: criadas.length, itens: criadas, puladas: puladas, atualizadas: atualizadas, statusEtapa1: stE1, avisos: avisosG });
