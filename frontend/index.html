@@ -4095,7 +4095,7 @@ function fluxoVendaRodar(){
     _fvPasso(l,'ficha',function(d){_fvFicha(l,d);})
       .then(function(){return _fvPasso(l,'fat',function(d){_fvFat(l,d);});})
       .then(function(){return _fvPasso(l,'teams',function(d){_fvTeams(l,usr,d);});})
-      .then(function(){return _fvPasso(l,'impl',function(d){_fvImpl(l,usr,d);});})
+      .then(function(){return _fvPasso(l,'impl',function(d){_fvImpl(l,usr,function(r){if(r&&r.s==='ok')_implMarcar(l,usr);d(r);});});})
       .then(function(){_fvFim(l);});
   });
 }
@@ -4181,6 +4181,7 @@ function cvRender(){
   if(st){var t='';
     if(l.comunicadoEm)t+='✔ Comunicado já enviado em '+_cvQuando(l.comunicadoEm)+(l.comunicadoPor?' por '+esc(l.comunicadoPor):'')+'. Um novo envio pede confirmação.';
     else t+='Ainda não enviado ao Teams.';
+    var _ia=_implAlterado(l);if(_ia)t+='<div style="background:#FFF4E0;border:1px solid #C9822B;color:#7a4a0b;border-radius:8px;padding:8px 10px;margin:6px 0;font-size:12px">⚠ <b>Escopo/budget alterado desde o último envio à Implantação</b> ('+esc(_ia.join(', '))+'). <button class="btn gh" type="button" style="margin-left:6px" onclick="atualizarImplantacao()">Atualizar Implantação e RH</button></div>';
     if(window.getModoTeste&&window.getModoTeste())t+=' · 🧪 Modo teste ligado: o envio está bloqueado.';
     if(!(window.getTeamsWebhook&&window.getTeamsWebhook()))t+=' · Canal do Teams não configurado (⚙ Automação): use "Copiar texto".';
     st.innerHTML=t;}
@@ -4427,8 +4428,48 @@ function _ftGravar(l,campos,ok){
 }
 function ftSalvar(){
   var l=_cvLead();if(!l)return;
-  _ftGravar(l,{ftDados:JSON.stringify(_ftLer())},function(){cvRender();});
+  var dados=_ftLer(),v=_cvNumBR(dados.valor),cur=Number(l.valorMensal||0);
+  var seguir=function(atualizaCard){
+    var campos={ftDados:JSON.stringify(dados)};
+    if(atualizaCard===true&&v>0)campos.valorMensal=v;
+    _ftGravar(l,campos,function(){cvRender();if(typeof toast==='function')toast(atualizaCard===true?'Contrato salvo e valor do card atualizado ✓':'Contrato salvo ✓');});
+  };
+  if(String(l.tipo||'').toUpperCase()==='R'&&v>0&&Math.abs(v-cur)>0.005){
+    var br=function(x){return 'R$ '+Number(x).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});};
+    Promise.resolve(sigeConfirm('O valor mensal do contrato ('+br(v)+') é diferente do valor do card ('+br(cur)+'). Atualizar também o valor do card para '+br(v)+'? Cancelar = salvar o contrato e manter o card como está (o aviso de divergência continua).')).then(function(ok){seguir(!!ok);});
+  }else seguir(false);
 }
+/* 01/12/2026 — Léo: toda alteração de escopo/budget/valor depois do envio precisa chegar à Implantação (etapa 1) e ao RH. implEnviado guarda o que foi enviado; se o card mudar depois, aparece o alerta e o botão de atualizar. */
+function _implChave(l){
+  var fi=_ftJ(l.vendaFicha)||{},bj=_ftJ(l.budgetJson)||{},c={};
+  ['tipo','cargo','perfil','cargahor','volume','escopo','resumo','horarios','inicio','cidade','uf','focais'].forEach(function(k){c[k]=String(fi[k]==null?'':fi[k]).trim();});
+  c.valorMensal=(l.valorMensal!=null&&l.valorMensal!=='')?String(Number(l.valorMensal)):'';
+  c.budget=JSON.stringify(Array.isArray(bj.linhas)?bj.linhas:[]);
+  return c;
+}
+var _IMPL_ROT={tipo:'Serviço',cargo:'Cargo',perfil:'Perfil',cargahor:'Carga horária',volume:'Volume',escopo:'Escopo',resumo:'Resumo',horarios:'Horários',inicio:'Início',cidade:'Cidade',uf:'UF',focais:'Pontos focais',valorMensal:'Valor mensal',budget:'Budget'};
+function _implAlterado(l){
+  var e=_ftJ(l.implEnviado);if(!e||!e.chave)return null;
+  var cur=_implChave(l),dif=[];
+  Object.keys(cur).forEach(function(k){if(String(cur[k])!==String(e.chave[k]==null?'':e.chave[k]))dif.push(_IMPL_ROT[k]||k);});
+  return dif.length?dif:null;
+}
+function _implMarcar(l,usr,ok){
+  var snap={em:new Date().toISOString(),por:(usr&&usr.email)||'',chave:_implChave(l)};
+  _ftGravar(l,{implEnviado:JSON.stringify(snap)},ok);
+}
+function atualizarImplantacao(){
+  var l=_cvLead();if(!l)return;
+  _cvUsuario(function(usr){
+    _ftGravar(l,_fvCamposCard(l),function(){
+      _fvImpl(l,usr,function(r){
+        if(r&&r.s==='ok'){_implMarcar(l,usr,function(){cvRender();});}
+        if(typeof toast==='function')toast((r&&r.msg)||'Atualização enviada.');
+      });
+    });
+  });
+}
+window.atualizarImplantacao=atualizarImplantacao;
 function _ftBannerHtml(l){
   var dif=_ftAlterado(l);if(!dif)return '';
   return '<div style="background:#FFF4E0;border:1px solid #C9822B;color:#7a4a0b;border-radius:8px;padding:8px 10px;margin:6px 0;font-size:12px">⚠ <b>Contrato/faturamento alterado desde o último envio</b> ('+esc(_ftRotulos(dif))+'). Reenvie para o Faturamento revisar. <button class="btn gh" type="button" style="margin-left:6px" onclick="abrirComunicacaoVenda('+l.id+')">Revisar e reenviar</button></div>';
@@ -4438,6 +4479,7 @@ function _ftStatusHtml(l){
   var e=_ftJ(l.ftEnviado),vivo=_ftLer(),dif=_ftAlterado(l,vivo),t='';
   if(e&&e.em)t+='Último envio ao Faturamento: '+_cvQuando(e.em)+(e.por?' por '+esc(e.por):'')+'.';else t+='Ainda não enviado ao Faturamento.';
   if(dif)t+=' <b style="color:#B23A48">⚠ Alterado desde o último envio: '+esc(_ftRotulos(dif))+'. Reenvie.</b>';
+  try{var _v=_cvNumBR(vivo.valor),_c=Number(l.valorMensal||0);if(String(l.tipo||'').toUpperCase()==='R'&&_v>0&&Math.abs(_v-_c)>0.005)t+=' <b style="color:#B23A48">⚠ Valor mensal do contrato (R$ '+_v.toLocaleString('pt-BR',{minimumFractionDigits:2})+') diferente do card (R$ '+_c.toLocaleString('pt-BR',{minimumFractionDigits:2})+').</b>';}catch(e){}
   var sv=_ftJ(l.ftDados);if(!sv||JSON.stringify(_FT_CAMPOS.map(function(k){return String(sv[k]||'');}))!==JSON.stringify(_FT_CAMPOS.map(function(k){return vivo[k];})))t+=' <span style="color:#8A7A78">(há edições ainda não gravadas — use "Salvar dados do contrato" ou envie)</span>';
   return t;
 }
