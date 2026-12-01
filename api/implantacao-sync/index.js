@@ -209,6 +209,29 @@ module.exports = async function (context, req) {
               }
             }
           }
+          // 01/12/2026 — Léo: reenvio de implantação que já existe completa a etapa 1 (resumo, cargo, perfil, carga horária, budget) e avisa o RH uma única vez (só se o budget ainda não tinha sido gravado).
+          try {
+            const e1 = todos.filter(function (i) { return s(i.f.field_1).trim().toLowerCase() === nomeFinal.toLowerCase() && parseInt(i.f.field_3, 10) === 1; })[0];
+            if (e1) {
+              const up2 = {}, cur = e1.f || {};
+              const resumo = s(p.resumo).slice(0, 1800);
+              if (resumo && nomesG.field_13 && s(cur.field_13).indexOf(resumo.slice(0, 40)) < 0) up2.field_13 = (s(cur.field_13) ? s(cur.field_13) + ' | ' : '') + resumo;
+              const ext2 = { Cargo: s(p.cargo), PerfilProfissional: s(p.perfil), CargaHorariaSemanal: (parseFloat(String(p.cargaHoraria).replace(',', '.')) || ''),
+                NumeroVagas: BG ? BG.nVagas : '', BudgetMo: BG ? BUD.r2(BG.total.moMes) : '', BudgetBen: BG ? BUD.r2(BG.total.ben) : '', BudgetCustos: BG ? BUD.r2(BG.total.custos) : '' };
+              Object.keys(ext2).forEach(function (c) { if (nomesG[c] && ext2[c] && String(cur[c] || '') !== String(ext2[c])) up2[c] = ext2[c]; });
+              const budgetNovo = BG && !cur.BudgetMo;
+              if (Object.keys(up2).length) {
+                await g.graph('PATCH', '/sites/' + sidG + '/lists/' + LISTA_ID + '/items/' + e1.id + '/fields', up2);
+                atualizadas.push({ cliente: nomeFinal, campos: Object.keys(up2) });
+              }
+              if (budgetNovo) {
+                await g.graph('POST', '/users/' + encodeURIComponent(SIGE_SENDER) + '/sendMail', { message: { subject: '[Confidencial] Nova implantação/vaga: ' + clienteG + ' (' + s(p.area) + ')',
+                  body: { contentType: 'HTML', content: BUD.emailHtml(BG, { cliente: clienteG, area: p.area, tipoVenda: p.tipoVenda, cargo: p.cargo, perfil: p.perfil }) },
+                  toRecipients: [{ emailAddress: { address: RH_TO } }] }, saveToSentItems: true });
+                avisosG.push(nomeFinal + ': budget gravado na etapa 1 e aviso confidencial enviado ao RH.');
+              }
+            }
+          } catch (e) { avisosG.push(nomeFinal + ': não consegui completar a etapa 1 com o budget/resumo (' + (e && e.message ? String(e.message).slice(0, 120) : e) + ').'); }
           continue;
         }
         let ab = parseData(u.data);
