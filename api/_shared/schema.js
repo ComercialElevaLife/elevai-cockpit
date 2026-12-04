@@ -342,6 +342,7 @@ const LISTS = {
       { name: 'email', type: 'text' },
       { name: 'telefone', type: 'text' },
       { name: 'campanha', type: 'text' }, // ex.: LinkedIn Médicos do Trabalho
+      { name: 'contaLinkedin', type: 'text' }, // 04/12/2026 (Léo): conta do LinkedIn que opera o contato: Léo | Rafael (vazio = Léo; "(Rafael)" no nome da campanha = Rafael)
       { name: 'listaOrigem', type: 'text' }, // TARGET MED | TARGET NÃO MED | CPMT | ...
       { name: 'icpA', type: 'text' }, // SIM = empresa ICP A (pontua fit)
       { name: 'setorPorte', type: 'text' }, // SIM = setor e porte compatíveis (pontua fit)
