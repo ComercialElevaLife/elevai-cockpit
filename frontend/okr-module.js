@@ -13,7 +13,7 @@
   var DIRETORIA = ['leonardo@elevalife.com.br', 'rafael@elevalife.com.br', 'joao@elevalife.com.br'];
   var FONTES = [['', 'Digitado à mão'], ['vendas', 'SIGE: vendas fechadas no ano (R$)'], ['propostas', 'SIGE: propostas enviadas no ano (R$)'], ['conversao', 'SIGE: conversão proposta→venda (valor, %)'], ['mix', 'SIGE: % de upsell/cross-sell no vendido'], ['ticket', 'SIGE: ticket médio das vendas (R$)']];
   var DIAS_SEM_ATUALIZAR = 30;
-  var S = { ord: null, areas: [], msAberto: false, itens: [], host: null, aba: 'dash', ciclo: '', resp: '', q: '', msg: '', edit: null, fecho: '', ocupado: false };
+  var S = { ord: null, itens: [], host: null, aba: 'dash', ciclo: '', area: '', resp: '', q: '', msg: '', edit: null, fecho: '', ocupado: false };
 
   /* ---------- utilidades ---------- */
   function esc(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
@@ -39,14 +39,6 @@
   function jpost(url, method, body) { return api(url, { method: method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); }
 
   /* ---------- dados ---------- */
-  /* filtro de áreas com caixa de seleção (vazio = todas) */
-  function areaOk(a) { return !S.areas.length || S.areas.indexOf(a) > -1; }
-  function areaPadrao() { return S.areas[0] || 'Novas Receitas'; }
-  function areasTxt() { return S.areas.join(', '); }
-  function vAreasSel(areas) {
-    var rot = !S.areas.length ? 'Todas as áreas' : (S.areas.length === 1 ? S.areas[0] : S.areas.length + ' áreas');
-    return '<span class="okr-ms"><button class="okr-btn ghost" data-act="areas-toggle" title="Escolha uma ou mais áreas">' + esc(rot) + ' ▾</button>' + (S.msAberto ? '<div class="okr-msp"><label class="okr-mt"><input type="checkbox" data-ar="__todas"' + (!S.areas.length ? ' checked' : '') + '> <b>Todas as áreas</b></label>' + areas.map(function (a) { return '<label class="okr-mt"><input type="checkbox" data-ar="' + esc(a) + '"' + (S.areas.indexOf(a) > -1 ? ' checked' : '') + '> ' + esc(a) + '</label>'; }).join('') + '</div>' : '') + '</span>';
-  }
   async function carregar() {
     var j = await api('/api/okr');
     S.itens = (j.items || []).map(function (i) { i.pct = num(i.pct); i.meta = num(i.meta); i.atual = num(i.atual); i.ordem = num(i.ordem) || 0; return i; });
@@ -62,7 +54,7 @@
     return Object.keys(m).sort();
   }
   function doCiclo(tipo) {
-    return S.itens.filter(function (i) { return i.tipo === tipo && i.ciclo === S.ciclo && areaOk(i.area); })
+    return S.itens.filter(function (i) { return i.tipo === tipo && i.ciclo === S.ciclo && (!S.area || i.area === S.area); })
       .sort(function (a, b) { return (a.ordem || 0) - (b.ordem || 0); });
   }
   function iniciativas() {
@@ -164,7 +156,7 @@
     var areas = areasDisponiveis();
     var h = '<div class="okr-top"><h2>OKR · ' + esc(cicloRotulo(S.ciclo)) + '</h2>' +
       '<select data-f="ciclo">' + ciclos.map(function (c) { return '<option value="' + c + '"' + (c === S.ciclo ? ' selected' : '') + '>' + esc(cicloRotulo(c)) + '</option>'; }).join('') + '</select>' +
-      vAreasSel(areas) +
+      '<select data-f="area"><option value="">Todas as áreas</option>' + areas.map(function (a) { return '<option' + (a === S.area ? ' selected' : '') + '>' + esc(a) + '</option>'; }).join('') + '</select>' +
       '<button class="okr-btn ghost" data-act="atualizar">↻ Atualizar</button>';
     if (diretoria()) h += '<button class="okr-btn" data-act="nova-ini">+ Mini Goal</button><button class="okr-btn ghost" data-act="novo-kr">+ KR</button><button class="okr-btn ghost" data-act="novo-obj" title="Cria um novo objetivo (O) começando pelo primeiro KR dele">+ Objetivo</button><button class="okr-btn ghost" data-act="novo-ind">+ Indicador</button><button class="okr-btn ghost" data-act="fechar">Fechar ciclo</button><button class="okr-btn ghost" data-act="novo-ciclo">Novo ciclo</button>';
     h += '</div>';
@@ -497,7 +489,7 @@
     S.edit = { it: Object.assign({}, it), erro: '' }; render();
   }
   function novoItem(tipo) {
-    var base = { tipo: tipo, ciclo: S.ciclo, area: areaPadrao(), status: tipo === 'INICIATIVA' ? 'Não iniciado' : '', titulo: '', ordem: 9000 + S.itens.length };
+    var base = { tipo: tipo, ciclo: S.ciclo, area: S.area || 'Novas Receitas', status: tipo === 'INICIATIVA' ? 'Não iniciado' : '', titulo: '', ordem: 9000 + S.itens.length };
     if (tipo === 'INDICADOR') { base.unidade = 'R$'; }
     S.edit = { it: base, erro: '' }; render();
   }
@@ -539,19 +531,19 @@
   }
   async function fecharCiclo() {
     var lista = doCiclo('INICIATIVA'); if (!lista.length) { S.msg = 'Não há mini goals neste ciclo/filtro.'; return render(); }
-    var nome = prompt('Nome do fechamento:', 'Fechamento ' + cicloRotulo(S.ciclo) + (S.areas.length ? ' · ' + areasTxt() : '')); if (!nome) return;
+    var nome = prompt('Nome do fechamento:', 'Fechamento ' + cicloRotulo(S.ciclo) + (S.area ? ' · ' + S.area : '')); if (!nome) return;
     var porArea = {}; lista.forEach(function (i) { (porArea[i.area] = porArea[i.area] || []).push(i); });
     var areas = {}; Object.keys(porArea).forEach(function (a) { areas[a] = resumo(porArea[a]); });
     var inds = doCiclo('INDICADOR').map(function (i) { var v = valorIndicador(i).v; return { titulo: i.titulo, area: i.area, valor: v, meta: i.meta, unidade: i.unidade }; });
-    var sn = { data: hojeISO(), filtroArea: areasTxt(), total: resumo(lista), areas: areas, indicadores: inds, itens: lista.map(function (i) { return { id: i.__id, area: i.area, krCod: i.krCod, titulo: i.titulo, responsavel: i.responsavel, status: i.status, pct: i.pct }; }) };
-    try { await jpost('/api/okr', 'POST', { tipo: 'FECHAMENTO', ciclo: S.ciclo, area: areasTxt(), titulo: nome, prazo: hojeISO(), snapshotJson: JSON.stringify(sn), ordem: 0 }); S.msg = 'Ciclo fechado e guardado em Fechamentos.'; S.aba = 'fech'; await carregar(); } catch (er) { S.msg = 'Não foi possível fechar: ' + er.message; }
+    var sn = { data: hojeISO(), filtroArea: S.area, total: resumo(lista), areas: areas, indicadores: inds, itens: lista.map(function (i) { return { id: i.__id, area: i.area, krCod: i.krCod, titulo: i.titulo, responsavel: i.responsavel, status: i.status, pct: i.pct }; }) };
+    try { await jpost('/api/okr', 'POST', { tipo: 'FECHAMENTO', ciclo: S.ciclo, area: S.area, titulo: nome, prazo: hojeISO(), snapshotJson: JSON.stringify(sn), ordem: 0 }); S.msg = 'Ciclo fechado e guardado em Fechamentos.'; S.aba = 'fech'; await carregar(); } catch (er) { S.msg = 'Não foi possível fechar: ' + er.message; }
     render();
   }
   async function novoCiclo() {
     var cod = prompt('Código do novo ciclo (AAAA-1S ou AAAA-2S, ex.: 2027-1S):', ''); if (!cod) return; cod = cod.trim().toUpperCase();
     if (!/^\d{4}-[12]S$/.test(cod)) { S.msg = 'Código inválido. Use AAAA-1S ou AAAA-2S.'; return render(); }
     if (S.itens.some(function (i) { return i.ciclo === cod && i.tipo !== 'FECHAMENTO'; })) { S.msg = 'Esse ciclo já tem itens.'; return render(); }
-    var fonte = S.itens.filter(function (i) { return i.ciclo === S.ciclo && i.tipo !== 'FECHAMENTO' && i.status !== 'Concluído' && areaOk(i.area); });
+    var fonte = S.itens.filter(function (i) { return i.ciclo === S.ciclo && i.tipo !== 'FECHAMENTO' && i.status !== 'Concluído' && (!S.area || i.area === S.area); });
     var okSim = window.sigeConfirm ? await window.sigeConfirm('Criar o ciclo ' + cicloRotulo(cod) + ' copiando ' + fonte.length + ' item(ns) que NÃO estão concluídos em ' + cicloRotulo(S.ciclo) + ' (KRs, indicadores e mini goals abertos)?') : confirm('Copiar ' + fonte.length + ' itens abertos para ' + cod + '?');
     if (!okSim) return;
     S.msg = 'Criando ciclo...'; render();
@@ -626,7 +618,6 @@
   function ligar(host) {
     host.addEventListener('click', function (ev) {
       var t = ev.target;
-      if (S.msAberto && !(t.closest && t.closest('.okr-ms'))) { S.msAberto = false; render(); }
       var ab = t.closest && t.closest('[data-aba]'); if (ab) { S.aba = ab.getAttribute('data-aba'); S.msg = ''; return render(); }
       var od = t.closest && t.closest('[data-ord]'); if (od) { var ko = od.getAttribute('data-ord'); S.ord = !S.ord || S.ord.k !== ko ? { k: ko, d: 1 } : (S.ord.d > 0 ? { k: ko, d: -1 } : null); return render(); }
       if (t.closest && t.closest('a.okr-lnk')) return;
@@ -638,10 +629,9 @@
       var a = t.closest && t.closest('[data-act]'); if (!a) return;
       var act = a.getAttribute('data-act');
       if (act === 'atualizar') { S.msg = ''; S.itens = []; render(); carregar().then(render).catch(function (e) { S.msg = 'Não foi possível carregar: ' + e.message; render(); }); }
-      else if (act === 'areas-toggle') { S.msAberto = !S.msAberto; render(); }
       else if (act === 'nova-ini') novoItem('INICIATIVA');
       else if (act === 'novo-kr') novoItem('KR');
-      else if (act === 'novo-obj') novoKR(areaPadrao(), '');
+      else if (act === 'novo-obj') novoKR(S.area || 'Novas Receitas', '');
       else if (act === 'novo-ind') novoItem('INDICADOR');
       else if (act === 'fechar') fecharCiclo();
       else if (act === 'novo-ciclo') novoCiclo();
@@ -651,10 +641,8 @@
       else if (act === 'excluir') excluir();
     });
     host.addEventListener('change', function (ev) {
-      var ar = ev.target.getAttribute && ev.target.getAttribute('data-ar');
-      if (ar != null) { if (ar === '__todas') S.areas = []; else { var ix = S.areas.indexOf(ar); if (ix > -1) S.areas.splice(ix, 1); else S.areas.push(ar); } return render(); }
       var f = ev.target.getAttribute && ev.target.getAttribute('data-f'); if (!f) return;
-      S[f] = ev.target.value; if (f === 'ciclo') { S.areas = []; S.fecho = ''; } render();
+      S[f] = ev.target.value; if (f === 'ciclo') { S.area = ''; S.fecho = ''; } render();
     });
     host.addEventListener('input', function (ev) {
       if (ev.target.getAttribute && ev.target.getAttribute('data-f') === 'q') { S.q = ev.target.value; clearTimeout(S._qt); S._qt = setTimeout(render, 250); }
@@ -673,7 +661,7 @@
     '.okr-h{font-family:"Montserrat Alternates",Montserrat,sans-serif;font-size:15px;color:#5E2A30;margin:20px 0 8px}.okr-h small{font-family:Montserrat,sans-serif;font-weight:400;font-size:11.5px;color:#8A7A78;margin-left:8px}' +
     '.okr-inds{display:flex;flex-wrap:wrap;gap:10px}.okr-ind{background:#fff;border:1px solid #EADDE0;border-radius:12px;padding:12px 14px;width:236px;cursor:pointer}.okr-ind:hover{box-shadow:0 2px 8px rgba(94,42,48,.18)}.okr-ind small{display:block;color:#8A7A78;font-size:10.5px;text-transform:uppercase;letter-spacing:.4px}.okr-ind b{display:block;font-family:"Montserrat Alternates",Montserrat,sans-serif;font-size:22px;color:#8B3A42;margin:2px 0}.okr-ind span{font-size:12px;line-height:1.3;display:block;min-height:32px}.okr-ind em{font-style:normal;font-size:11px;font-weight:700}.okr-ind em.ok{color:#2E7D5B}.okr-ind em.bad{color:#B23A48}.okr-ind em.mut{color:#8A7A78}' +
     '.okr-card{background:#fff;border:1px solid #EADDE0;border-radius:12px;padding:6px 10px;margin-bottom:10px;overflow-x:auto}.okr-vazio{padding:22px;text-align:center;color:#5E2A30}' +
-    '.okr-t{width:100%;border-collapse:collapse;font-size:12.5px}.okr-cnt{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin-bottom:14px}.okr-cn{background:#fff;border:1px solid #EADDE0;border-radius:12px;padding:14px 16px}.okr-cn b{display:block;font-family:Montserrat Alternates,Montserrat,sans-serif;font-size:34px;color:#8B3A42;line-height:1}.okr-cn>span{display:block;font-weight:700;font-size:12px;color:#5E2A30;margin:4px 0 6px}.okr-cn small{display:block;font-size:11px;color:#8A7A78;line-height:1.5}.okr-cn em{display:block;font-style:normal;font-size:11px;color:#3A2A2E;line-height:1.5}.okr-obj{background:#fff;border:1px solid #EADDE0;border-radius:12px;margin-bottom:14px;overflow:hidden}.okr-oh{display:flex;gap:14px;align-items:center;justify-content:space-between;padding:12px 16px;background:#EBD9DB;flex-wrap:wrap}.okr-oh>div:first-child{flex:1;min-width:240px}.okr-oh small{display:block;font-size:11px;color:#8B3A42;font-weight:700}.okr-oh b{display:block;font-size:14px;color:#5E2A30;margin:2px 0}.okr-oh span{font-size:11px;color:#8A7A78}.okr-op{width:170px;font-size:12px}.okr-op b{font-family:Montserrat Alternates,Montserrat,sans-serif;font-size:22px;margin:0}.okr-oa{display:flex;gap:6px;align-items:center}.okr-kbox{border-top:1px solid #EADDE0}.okr-kr{display:flex;gap:10px;align-items:center;padding:10px 16px;font-size:13px;color:#3A2A2E;border-top:1px solid #EADDE0}.okr-kbox .okr-kr{border-top:0}.okr-kr>div:nth-child(2){flex:1}.okr-kr small{display:block;font-size:11px;color:#8A7A78;font-weight:700}.okr-kc{display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end;max-width:46%}.okr-kc.l{justify-content:flex-start;max-width:none}.okr-chip{color:#fff;border-radius:999px;padding:1px 8px;font-size:10px;font-weight:700;white-space:nowrap}.okr-mg{display:flex;gap:10px;align-items:center;padding:7px 16px 7px 34px;font-size:12px;border-top:1px dashed #EADDE0}.okr-mg>div{flex:1}.okr-mg small{display:block;color:#8A7A78;font-size:11px}.okr-kr.okr-lk:hover,.okr-mg.okr-lk:hover{background:#F5EFEA;cursor:pointer}.okr-btn.sm{padding:3px 9px;font-size:11px}.okr-ms{position:relative;display:inline-block}.okr-msp{position:absolute;z-index:30;top:100%;left:0;margin-top:4px;background:#fff;border:1px solid #EADDE0;border-radius:10px;box-shadow:0 6px 18px rgba(94,42,48,.15);padding:8px 10px;min-width:210px;max-height:300px;overflow:auto}.okr-mt{display:flex;gap:8px;align-items:center;padding:5px 2px;font-size:13px;color:#3A2A2E;cursor:pointer}.okr-th{cursor:pointer;user-select:none}.okr-th:hover,.okr-th.on{color:#8B3A42}.okr-ar2{font-size:9px}.okr-lkc{white-space:nowrap}.okr-lnk{color:#8B3A42;font-weight:700;text-decoration:none;border:1px solid #C99AA0;border-radius:6px;padding:2px 8px;font-size:12px}.okr-lnk:hover{background:#EBD9DB}.okr-t th{text-align:left;font-size:11px;color:#8A7A78;padding:6px 8px;border-bottom:1px solid #EADDE0;white-space:nowrap}.okr-t td{padding:7px 8px;border-top:1px solid #F0E6E7;vertical-align:top}.okr-t small{color:#8A7A78;font-size:11px}.okr-lk{cursor:pointer}.okr-lk:hover td{background:#FBF6F2}' +
+    '.okr-t{width:100%;border-collapse:collapse;font-size:12.5px}.okr-cnt{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin-bottom:14px}.okr-cn{background:#fff;border:1px solid #EADDE0;border-radius:12px;padding:14px 16px}.okr-cn b{display:block;font-family:Montserrat Alternates,Montserrat,sans-serif;font-size:34px;color:#8B3A42;line-height:1}.okr-cn>span{display:block;font-weight:700;font-size:12px;color:#5E2A30;margin:4px 0 6px}.okr-cn small{display:block;font-size:11px;color:#8A7A78;line-height:1.5}.okr-cn em{display:block;font-style:normal;font-size:11px;color:#3A2A2E;line-height:1.5}.okr-obj{background:#fff;border:1px solid #EADDE0;border-radius:12px;margin-bottom:14px;overflow:hidden}.okr-oh{display:flex;gap:14px;align-items:center;justify-content:space-between;padding:12px 16px;background:#EBD9DB;flex-wrap:wrap}.okr-oh>div:first-child{flex:1;min-width:240px}.okr-oh small{display:block;font-size:11px;color:#8B3A42;font-weight:700}.okr-oh b{display:block;font-size:14px;color:#5E2A30;margin:2px 0}.okr-oh span{font-size:11px;color:#8A7A78}.okr-op{width:170px;font-size:12px}.okr-op b{font-family:Montserrat Alternates,Montserrat,sans-serif;font-size:22px;margin:0}.okr-oa{display:flex;gap:6px;align-items:center}.okr-kbox{border-top:1px solid #EADDE0}.okr-kr{display:flex;gap:10px;align-items:center;padding:10px 16px;font-size:13px;color:#3A2A2E;border-top:1px solid #EADDE0}.okr-kbox .okr-kr{border-top:0}.okr-kr>div:nth-child(2){flex:1}.okr-kr small{display:block;font-size:11px;color:#8A7A78;font-weight:700}.okr-kc{display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end;max-width:46%}.okr-kc.l{justify-content:flex-start;max-width:none}.okr-chip{color:#fff;border-radius:999px;padding:1px 8px;font-size:10px;font-weight:700;white-space:nowrap}.okr-mg{display:flex;gap:10px;align-items:center;padding:7px 16px 7px 34px;font-size:12px;border-top:1px dashed #EADDE0}.okr-mg>div{flex:1}.okr-mg small{display:block;color:#8A7A78;font-size:11px}.okr-kr.okr-lk:hover,.okr-mg.okr-lk:hover{background:#F5EFEA;cursor:pointer}.okr-btn.sm{padding:3px 9px;font-size:11px}.okr-th{cursor:pointer;user-select:none}.okr-th:hover,.okr-th.on{color:#8B3A42}.okr-ar2{font-size:9px}.okr-lkc{white-space:nowrap}.okr-lnk{color:#8B3A42;font-weight:700;text-decoration:none;border:1px solid #C99AA0;border-radius:6px;padding:2px 8px;font-size:12px}.okr-lnk:hover{background:#EBD9DB}.okr-t th{text-align:left;font-size:11px;color:#8A7A78;padding:6px 8px;border-bottom:1px solid #EADDE0;white-space:nowrap}.okr-t td{padding:7px 8px;border-top:1px solid #F0E6E7;vertical-align:top}.okr-t small{color:#8A7A78;font-size:11px}.okr-lk{cursor:pointer}.okr-lk:hover td{background:#FBF6F2}' +
     '.okr-dot{display:inline-block;width:11px;height:11px;border-radius:50%;background:#C9822B}.okr-dot.n1{background:#C9822B}.okr-dot.n2{background:#D9704A}.okr-dot.n3{background:#B23A48}' +
     '.okr-fil{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}.okr-fil input{min-width:260px}' +
     '.okr-grp{background:#fff;border:1px solid #EADDE0;border-radius:12px;margin-bottom:14px;overflow:hidden}.okr-gh{color:#fff;font-weight:700;font-size:13px;padding:8px 14px}.okr-gh span{background:#fff;color:#3A2A2E;border-radius:10px;padding:1px 9px;margin-left:6px;font-size:12px}.okr-grp .okr-t{table-layout:fixed}.okr-ev{font-size:11.5px;word-break:break-word}' +
