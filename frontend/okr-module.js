@@ -133,7 +133,7 @@
       if (aberto && !String(i.responsavel || '').trim()) out.push({ id: i.__id, n: 2, t: 'Sem responsável', d: i.titulo });
       if (i.status === 'Bloqueado') out.push({ id: i.__id, n: 3, t: 'Bloqueada', d: i.titulo + (i.pct != null ? ' (' + i.pct + '%)' : '') });
       if (i.status === 'Em andamento' && i.pct == null) out.push({ id: i.__id, n: 1, t: 'Em andamento sem %', d: i.titulo });
-      if (i.status === 'Concluído' && !String(i.evidencia || '').trim()) out.push({ id: i.__id, n: 1, t: 'Concluída sem evidência', d: i.titulo });
+      if (i.status === 'Concluído' && !temEv(i)) out.push({ id: i.__id, n: 1, t: 'Concluída sem evidência', d: i.titulo });
       if (i.status === 'Concluído' && i.pct != null && i.pct < 100) out.push({ id: i.__id, n: 1, t: 'Concluída com % menor que 100', d: i.titulo + ' (' + i.pct + '%)' });
       if (i.status !== 'Concluído' && i.pct === 100) out.push({ id: i.__id, n: 1, t: '100% mas não marcada como concluída', d: i.titulo });
       if (aberto && i.prazo && String(i.prazo) < hoje && /^\d{4}-\d{2}-\d{2}$/.test(i.prazo)) out.push({ id: i.__id, n: 3, t: 'Prazo vencido (' + i.prazo.split('-').reverse().join('/') + ')', d: i.titulo });
@@ -245,7 +245,7 @@
         x.its.forEach(function (m) {
           var st = STATUS.indexOf(m.status) > -1 ? m.status : 'A definir', lk = linkSeguro(m.evidenciaLink), pe = podeEditar(m);
           h += '<div class="okr-mg' + (pe ? ' okr-lk' : '') + '"' + (pe ? ' data-edit="' + esc(m.__id) + '"' : '') + '><span class="okr-chip" style="background:' + COR[st] + '">' + esc(st) + '</span><div>' + esc(m.titulo) + '<small>' + (esc(m.responsavel) || 'sem responsável') + (m.prazo ? ' · prazo ' + esc(String(m.prazo).split('-').reverse().join('/')) : '') + '</small></div><span>' + (m.pct == null ? '—' : m.pct + '%') + '</span>' +
-            (lk ? '<a class="okr-lnk" href="' + esc(lk) + '" target="_blank" rel="noopener">Evidência ↗</a>' : '') + (pe ? '<span class="okr-ic" title="Editar">✎</span>' : '') + '</div>';
+            (m.status === 'Concluído' && !temEv(m) ? '<span class="okr-bad" title="Concluído sem link, imagem ou arquivo">sem evidência</span> ' : '') + (lk ? '<a class="okr-lnk" href="' + esc(lk) + '" target="_blank" rel="noopener">Evidência ↗</a>' : '') + (pe ? '<span class="okr-ic" title="Editar">✎</span>' : '') + '</div>';
         });
         h += '</div>';
       });
@@ -377,14 +377,15 @@
       h += '<div class="okr-grp"><div class="okr-gh" style="background:' + COR[s] + '">' + esc(s) + ' <span>' + g.length + '</span></div><table class="okr-t"><tr>' + thOrd('kr', 'KR', 'width:20%') + thOrd('tit', 'Mini Goal', '') + thOrd('resp', 'Responsável', 'width:14%') + thOrd('pct', '%', 'width:70px') + thOrd('prazo', 'Prazo', 'width:90px') + thOrd('ev', 'Evidência / observação', 'width:20%') + thOrd('link', 'Link da evidência', 'width:110px') + '<th style="width:44px"></th></tr>' +
         ordenar(g).map(function (i) {
           var ev = [i.evidencia ? '<b>Evid.:</b> ' + linkar(i.evidencia) : '', i.obs ? esc(i.obs) : ''].filter(Boolean).join('<br>');
-          return '<tr><td><small>' + esc(i.area) + ' · ' + esc(i.krCod) + '</small><br>' + esc(i.krTexto) + '</td><td>' + esc(i.titulo) + '</td><td>' + (esc(i.responsavel) || '<span class="okr-bad">sem responsável</span>') + '</td><td>' + (i.pct == null ? '<span class="okr-mut">—</span>' : i.pct + '%') + '</td><td>' + (i.prazo ? esc(String(i.prazo).split('-').reverse().join('/')) : '') + '</td><td class="okr-ev">' + (ev || (s === 'Concluído' ? '<span class="okr-bad">sem evidência</span>' : '')) + '</td><td class="okr-lkc">' + (linkSeguro(i.evidenciaLink) ? '<a class="okr-lnk" href="' + esc(linkSeguro(i.evidenciaLink)) + '" target="_blank" rel="noopener" title="' + esc(linkSeguro(i.evidenciaLink)) + '">Abrir ↗</a>' : '<span class="okr-mut">—</span>') + '</td><td>' + (podeEditar(i) ? '<button class="okr-ic" title="Atualizar" data-edit="' + esc(i.__id) + '">✎</button>' : '') + '</td></tr>';
+          return '<tr><td><small>' + esc(i.area) + ' · ' + esc(i.krCod) + '</small><br>' + esc(i.krTexto) + '</td><td>' + esc(i.titulo) + '</td><td>' + (esc(i.responsavel) || '<span class="okr-bad">sem responsável</span>') + '</td><td>' + (i.pct == null ? '<span class="okr-mut">—</span>' : i.pct + '%') + '</td><td>' + (i.prazo ? esc(String(i.prazo).split('-').reverse().join('/')) : '') + '</td><td class="okr-ev">' + (ev || '') + (s === 'Concluído' && !temEv(i) ? (ev ? '<br>' : '') + '<span class="okr-bad">sem evidência</span>' : '') + '</td><td class="okr-lkc">' + (linkSeguro(i.evidenciaLink) ? '<a class="okr-lnk" href="' + esc(linkSeguro(i.evidenciaLink)) + '" target="_blank" rel="noopener" title="' + esc(linkSeguro(i.evidenciaLink)) + '">Abrir ↗</a>' : '<span class="okr-mut">—</span>') + '</td><td>' + (podeEditar(i) ? '<button class="okr-ic" title="Atualizar" data-edit="' + esc(i.__id) + '">✎</button>' : '') + '</td></tr>';
         }).join('') + '</table></div>';
     });
     if (!lista.length) h += '<div class="okr-card okr-vazio">Nenhum mini goal para o filtro.</div>';
     return h;
   }
   /* só http(s) vira link clicável */
-  function linkSeguro(u) { u = String(u == null ? '' : u).trim(); return /^https?:\/\/[^\s<>"']+$/i.test(u) ? u : ''; }
+  function linkSeguro(u) { u = String(u == null ? '' : u).trim(); return /^(https?:\/\/[^\s<>"']+|\/api\/okr-anexo\?n=[A-Za-z0-9_.%-]{3,140})$/i.test(u) ? u : ''; }
+  function temEv(i) { return !!(String(i.evidencia || '').trim() || linkSeguro(i.evidenciaLink)); }
   /* classificação das colunas da tabela de mini goals: 1º clique crescente (A-Z / menor), 2º decrescente (Z-A / maior), 3º volta à ordem original */
   var ORD = {
     kr: { t: 's', f: function (i) { return String(i.area || '') + ' ' + String(i.krCod || ''); } },
@@ -467,7 +468,7 @@
     }
     if (tipo === 'INDICADOR' && !(it.fonteAuto)) h += campo('Valor atual (digitado)', '<input data-e="atual" inputmode="decimal" value="' + esc(it.atual == null ? '' : it.atual) + '">');
     h += campo('Evidência (link ou descrição de onde está)', '<textarea data-e="evidencia" rows="2">' + esc(it.evidencia) + '</textarea>');
-    if (tipo === 'INICIATIVA') h += campo('Link da evidência (imagem ou tela que comprova — começa com https://)', '<input data-e="evidenciaLink" type="url" placeholder="https://..." value="' + esc(it.evidenciaLink) + '">');
+    if (tipo === 'INICIATIVA') h += campo('Link da evidência (começa com https://) ou anexe imagem, PDF ou Excel', '<input data-e="evidenciaLink" type="text" placeholder="https://... ou use Anexar arquivo" value="' + esc(it.evidenciaLink) + '"><input type="file" data-anexo="1" accept=".jpg,.jpeg,.png,.pdf,.xls,.xlsx,image/png,image/jpeg,application/pdf" style="margin-top:6px"><div id="okr-anx-st" class="okr-mut"></div>');
     h += campo('Observação', '<textarea data-e="obs" rows="3">' + esc(it.obs) + '</textarea>');
     if (!tudo && !novo) h += '<p class="okr-mut">Você pode atualizar status, %, evidência e observação. Troca de responsável e novos mini goals são com a diretoria.</p>';
     h += '</div><div class="okr-mf">' + (tudo && !novo ? '<button class="okr-btn ghost bad" data-act="excluir">Excluir</button>' : '') + '<span style="flex:1"></span><button class="okr-btn ghost" data-act="fechar-modal">Cancelar</button><button class="okr-btn" data-act="salvar"' + (S.ocupado ? ' disabled' : '') + '>Salvar</button></div>' + (e.erro ? '<div class="okr-msg" style="margin:0 16px 12px">' + esc(e.erro) + '</div>' : '') + '</div></div>';
@@ -497,6 +498,24 @@
     var f = {}; S.host.querySelectorAll('[data-e]').forEach(function (el) { f[el.getAttribute('data-e')] = el.value; });
     return f;
   }
+  /* anexo da evidência: imagem, PDF ou Excel (até 4 MB) -> /api/okr-anexo -> preenche o campo de link */
+  function anexar(inp) {
+    var f = inp.files && inp.files[0], st = S.host.querySelector('#okr-anx-st'); if (!f || !st) return;
+    var ext = (f.name.split('.').pop() || '').toLowerCase();
+    if (['jpg', 'jpeg', 'png', 'pdf', 'xls', 'xlsx'].indexOf(ext) < 0) { st.textContent = 'Use imagem (JPG ou PNG), PDF ou Excel (XLS ou XLSX).'; inp.value = ''; return; }
+    if (f.size > 4 * 1024 * 1024) { st.textContent = 'Arquivo acima de 4 MB. Reduza o arquivo ou cole o link do SharePoint.'; inp.value = ''; return; }
+    st.textContent = 'Enviando...';
+    var rd = new FileReader();
+    rd.onerror = function () { st.textContent = 'Não foi possível ler o arquivo.'; };
+    rd.onload = function () {
+      var b64 = String(rd.result || '').split(',')[1] || '';
+      jpost('/api/okr-anexo', 'POST', { ref: (S.edit && S.edit.it && S.edit.it.krCod) || 'okr', ext: ext, b64: b64 }).then(function (r) {
+        var lk = S.host.querySelector('[data-e="evidenciaLink"]'); if (lk) lk.value = '/api/okr-anexo?n=' + encodeURIComponent(r.nome);
+        st.textContent = 'Anexado: ' + f.name + '. Clique em Salvar para gravar no Mini Goal.';
+      }).catch(function (er) { st.textContent = 'Não foi possível anexar: ' + er.message; });
+    };
+    rd.readAsDataURL(f);
+  }
   async function salvar() {
     var e = S.edit; if (!e || S.ocupado) return;
     var f = lerModal(), it = e.it, novo = !it.__id, campos = {};
@@ -506,7 +525,7 @@
       var antes = it[k]; if (NUMS[k]) antes = num(antes);
       if (novo || String(v == null ? '' : v) !== String(antes == null ? '' : antes)) campos[k] = v;
     });
-    if (campos.evidenciaLink) { campos.evidenciaLink = String(campos.evidenciaLink).trim(); if (!linkSeguro(campos.evidenciaLink)) { e.erro = 'O link da evidência precisa começar com http:// ou https://'; return render(); } }
+    if (campos.evidenciaLink) { campos.evidenciaLink = String(campos.evidenciaLink).trim(); if (!linkSeguro(campos.evidenciaLink)) { e.erro = 'O link da evidência precisa começar com http:// ou https://, ou ser um arquivo anexado pelo botão acima.'; return render(); } }
     if (campos.pct != null && (campos.pct < 0 || campos.pct > 100)) { e.erro = 'O % precisa estar entre 0 e 100.'; return render(); }
     var st = campos.status || it.status;
     if (it.tipo === 'INICIATIVA' && st === 'Concluído' && (campos.pct === undefined ? it.pct : campos.pct) !== 100) campos.pct = 100;
@@ -641,6 +660,7 @@
       else if (act === 'excluir') excluir();
     });
     host.addEventListener('change', function (ev) {
+      if (ev.target.getAttribute && ev.target.getAttribute('data-anexo')) return anexar(ev.target);
       var f = ev.target.getAttribute && ev.target.getAttribute('data-f'); if (!f) return;
       S[f] = ev.target.value; if (f === 'ciclo') { S.area = ''; S.fecho = ''; } render();
     });
