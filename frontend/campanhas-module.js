@@ -23,6 +23,8 @@
    vazia = Léo, ou Rafael quando a campanha antiga traz "(Rafael)" no nome. O limite de convites vale POR CONTA. */
 var CONTAS = ['Léo', 'Rafael'];
 function contaDe(it) { var c = String((it && it.contaLinkedin) || '').trim(); if (c) return c; return /\(rafael\)/i.test((it && it.campanha) || '') ? 'Rafael' : 'Léo'; }
+var EU = ''; /* conta do usuário logado (pelo e-mail do login): leonardo = Léo, rafael = Rafael; outro = vazio */
+try { fetch('/.auth/me').then(function (r) { return r.json(); }).then(function (j) { var e = String(((j && j.clientPrincipal) || {}).userDetails || '').toLowerCase(); EU = e.indexOf('rafael') === 0 ? 'Rafael' : e.indexOf('leonardo') === 0 ? 'Léo' : ''; if (S.host) render(); }).catch(function () { }); } catch (e) { }
 function envioHoje(linhas) { var cs = S.f.conta ? [S.f.conta] : CONTAS.concat(linhas.map(function (x) { return contaDe(x.it); })).filter(function (v, i, a) { return a.indexOf(v) === i; }); var env = 0, fila = 0, det = []; cs.forEach(function (c) { var n = linhas.filter(function (x) { return contaDe(x.it) === c && (x.it.estado || 'Na fila') === 'Na fila' && qualOk(x.c.qual); }).length; fila += n; env += Math.min(n, LIMITE_DIA); det.push(c + ' ' + Math.min(n, LIMITE_DIA) + ' de ' + n); }); return { env: env, fila: fila, det: det.join(' · ') }; }
   var LIMITE_DIA = 20; /* convites por dia útil (decisão do Léo, 10/11/2026; sem sáb, dom e feriados nacionais) */
   /* feriados nacionais (AAAA-MM-DD) usados no cálculo de dias úteis */
@@ -411,7 +413,7 @@ function envioHoje(linhas) { var cs = S.f.conta ? [S.f.conta] : CONTAS.concat(li
     var filaN = linhas.filter(function (x) { return (x.it.estado || 'Na fila') === 'Na fila' && qualOk(x.c.qual); }).length;
     var foraN = linhas.filter(function (x) { return !qualOk(x.c.qual) && ['Na fila', 'Convite enviado', 'Conectado'].indexOf(x.it.estado || 'Na fila') > -1 && x.it.respondeu !== 'SIM'; }).length;
 
-    var contaBar = '<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:0 0 10px;font-size:12.5px;color:#8A7A78">Conta do LinkedIn:' + [['', 'Todas']].concat(CONTAS.map(function (c) { return [c, c]; })).map(function (p) { var n = S.itens.filter(function (i) { return !kbInat(i) && (!p[0] || contaDe(i) === p[0]); }).length; return '<button class="cmp-btn' + ((S.f.conta || '') === p[0] ? ' p' : '') + '" data-conta="' + esc(p[0]) + '">' + esc(p[1]) + ' (' + n + ')</button>'; }).join('') + '</div>';
+    var contaBar = '<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:0 0 10px;font-size:12.5px;color:#8A7A78">Conta do LinkedIn:' + [['', 'Todas']].concat(CONTAS.map(function (c) { return [c, c]; })).map(function (p) { var n = S.itens.filter(function (i) { return !kbInat(i) && (!p[0] || contaDe(i) === p[0]); }).length; return '<button class="cmp-btn' + ((S.f.conta || '') === p[0] ? ' p' : '') + '" data-conta="' + esc(p[0]) + '">' + esc(p[1]) + (p[0] && p[0] === EU ? ' (você)' : '') + ' (' + n + ')</button>'; }).join('') + '</div>';
 var html = '<div class="cmp">' +
       '<div class="cmp-top"><h2>Campanhas</h2><span style="flex:1"></span>' +
       '<button class="cmp-btn" data-a="imp">Importar lista (CSV)</button><button class="cmp-btn p" data-a="novo">+ Novo contato</button></div>' +
@@ -867,7 +869,7 @@ var cons = h.querySelector('[data-cons]'); if (cons) cons.addEventListener('inpu
       campo('Link do perfil no LinkedIn', 'linkedinUrl', v.linkedinUrl, { w: 1 }) + campo('E-mail', 'email', v.email) + campo('Telefone', 'telefone', v.telefone) +
       '<label>Campanha<input data-k="campanha" list="cmp-dl-camp" value="' + esc(v.campanha || '') + '"><datalist id="cmp-dl-camp">' + camps.map(function (c) { return '<option value="' + esc(c) + '">'; }).join('') + '</datalist></label>' +
       campo('Lista de origem (TARGET MED, CPMT...)', 'listaOrigem', v.listaOrigem) +
-        sel('Conta do LinkedIn', 'contaLinkedin', v.contaLinkedin || (it ? contaDe(v) : (S.f.conta || CONTAS[0])), (v.contaLinkedin && CONTAS.indexOf(v.contaLinkedin) < 0) ? CONTAS.concat([v.contaLinkedin]) : CONTAS) +
+        sel('Conta do LinkedIn', 'contaLinkedin', v.contaLinkedin || (it ? contaDe(v) : (S.f.conta || EU || CONTAS[0])), (v.contaLinkedin && CONTAS.indexOf(v.contaLinkedin) < 0) ? CONTAS.concat([v.contaLinkedin]) : CONTAS) +
       sel('Estado', 'estado', v.estado || 'Na fila', ESTADOS) + sel('Passo da cadência', 'passo', v.passo || '', (v.passo && PASSOS.indexOf(v.passo) < 0) ? PASSOS.concat([v.passo]) : PASSOS) +
       sel('Qualificação da empresa', 'empresaTag', v.empresaTag || '', ['', 'TARGET', 'ICP A', 'FORA']) + '</div>' + (it ? histBlock(it) : '') + '<div class="cmp-msg" id="cmp-em"></div>',
       '<button class="cmp-btn" data-x>Cancelar</button><button class="cmp-btn p" data-s>Salvar</button>');
@@ -951,7 +953,7 @@ var cons = h.querySelector('[data-cons]'); if (cons) cons.addEventListener('inpu
         cab.forEach(function (k, idx) { if (k) d[k] = (rows[r][idx] || '').trim(); });
         if (d.empresaTag) { var tg0 = d.empresaTag.toUpperCase().replace(/\s+/g, ' '); d.empresaTag = tg0 === 'TARGET' ? 'TARGET' : (tg0 === 'ICP A' || tg0 === 'A' ? 'ICP A' : ''); }
         if (!d.empresaTag && /target/i.test(d.listaOrigem || '')) d.empresaTag = 'TARGET';
-      if (!d.contaLinkedin) d.contaLinkedin = S.f.conta || CONTAS[0];
+      if (!d.contaLinkedin) d.contaLinkedin = S.f.conta || EU || CONTAS[0];
         if (d.icpA) d.icpA = /^(sim|s|a|x|1)$/i.test(d.icpA) ? 'SIM' : '';
         if (!d.nome) continue;
         var ch = chave(d); if (chaves[ch]) { dup++; continue; } chaves[ch] = 1;
