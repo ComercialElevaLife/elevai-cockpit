@@ -408,6 +408,7 @@ td .up{color:var(--ok);font-weight:700}
             <button class="subitem" data-v="renov"><span class="ic">🔄</span><span class="lbl">Renovações</span></button>
             <button class="subitem" data-v="qual"><span class="ic">🎯</span><span class="lbl">Qualificação</span></button>
             <button class="subitem" data-v="campanhas"><span class="ic">📣</span><span class="lbl">Campanhas</span></button>
+            <button class="subitem" data-v="okr"><span class="ic">🎯</span><span class="lbl">OKR</span></button>
             <button class="subitem" data-v="tarefas"><span class="ic">✅</span><span class="lbl">Tarefas</span></button>
             <button class="subitem" data-v="propostas"><span class="ic">📄</span><span class="lbl">Propostas</span></button>
             <div class="navgroup" id="navgroup-cadastro">
@@ -952,6 +953,14 @@ td .up{color:var(--ok);font-weight:700}
          carregado sob demanda na 1a abertura. propostas.html segue existindo como página avulsa. -->
     <div class="wrap" style="max-width:none">
       <div id="prop-host"></div>
+    </div>
+  </section>
+
+  <section class="view" id="view-okr" hidden>
+    <!-- 04/12/2026 -- Léo: módulo OKR (painel operacional/gerencial dos OKRs: iniciativas por status, KRs, indicadores ligados ao SIGE,
+         alertas e fechamento por ciclo). Módulo próprio (okr-module.js), carregado sob demanda na 1a abertura; dados na lista OKR_Comercial (/api/okr). -->
+    <div class="wrap" style="max-width:none">
+      <div id="okr-host"></div>
     </div>
   </section>
 
@@ -2590,8 +2599,8 @@ async function testWh(){setTeamsWebhook(q('cfg-url').value.trim());if(!window.ge
 /* ---- navegacao + binds ---- */
 /* 08/09/2026 — Marketing e o resto de Operações saíram do Cockpit (fora do escopo de Novas
    Receitas — ver motor-novas-receitas.md). Só Implantação de Serviços ficou, como acesso rápido. */
-const NOVAS_VIEWS=['propostas','campanhas'];
-const NOVOS_TITULOS={'propostas':'Propostas','campanhas':'Campanhas'};
+const NOVAS_VIEWS=['propostas','campanhas','okr'];
+const NOVOS_TITULOS={'propostas':'Propostas','campanhas':'Campanhas','okr':'OKR'};
 function toggleTopGroup(id){
   ['receitas','ajuda'].forEach(g=>{
     const el=q('navgroup-'+g); if(!el) return;
@@ -2620,12 +2629,21 @@ function mountCampanhas(){
   sc.onerror=function(){ h.textContent='Não foi possível carregar o módulo Campanhas.'; };
   document.head.appendChild(sc);
 }
+function mountOkr(){
+  var h=q('okr-host'); if(!h) return;
+  function go(){ if(h.dataset.m){ window.OkrModule.refresh(); } else { h.dataset.m='1'; window.OkrModule.mount(h); } }
+  if(window.OkrModule) return go();
+  var sc=document.createElement('script'); sc.src='okr-module.js'; sc.onload=go;
+  sc.onerror=function(){ h.textContent='Não foi possível carregar o módulo OKR.'; };
+  document.head.appendChild(sc);
+}
 function bindNav(){
   document.querySelectorAll('.nav button[data-v]').forEach(b=>b.onclick=()=>{
     document.querySelectorAll('.nav button[data-v]').forEach(x=>x.classList.remove('on'));b.classList.add('on');
     const v=b.dataset.v; ACTIVE=v;
     ['painel','crm','renov','qual','tarefas','cadastro',...NOVAS_VIEWS].forEach(x=>{const s=q('view-'+x);if(s)s.hidden=(x!==v);});
     if(v==='campanhas'){ mountCampanhas(); }
+    if(v==='okr'){ mountOkr(); }
     if(v==='propostas'){ mountPropostas(); setTimeout(function(){ if(window.PropostasModule) window.PropostasModule.refit(); },60); }
     q('vtitle').textContent={painel:'Painel KPI',crm:'CRM · Kanban',renov:'Renovações',qual:'Qualificação',tarefas:'Tarefas',cadastro:'Cadastro',...NOVOS_TITULOS}[v];
     q('fltbar').hidden=(v==='cadastro'||v==='renov'||NOVAS_VIEWS.includes(v));
