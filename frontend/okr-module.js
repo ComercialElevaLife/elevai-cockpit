@@ -1,8 +1,8 @@
 /* okr-module.js — módulo OKR do SIGE-novasreceitas (04/12/2026, Léo)
-   Painel operacional/gerencial dos OKRs (Novas Receitas, Produtos e demais áreas): status e % de cada iniciativa, KRs, indicadores
+   Painel operacional/gerencial dos OKRs (Novas Receitas, Produtos e demais áreas): status e % de cada mini goal, KRs, indicadores
    ligados ao SIGE (vendas, propostas, conversão, mix, ticket), alertas de gestão e fechamento por ciclo.
    Dados: lista própria /api/okr (OKR_Comercial). Quem edita: diretoria (Léo, Rafael, João) tudo; responsável (e-mail em donoEmails)
-   só status, %, valor atual, evidência e observação da própria iniciativa — a trava real está na API.
+   só status, %, valor atual, evidência e observação da próprio mini goal — a trava real está na API.
    Carregado sob demanda pelo index.html (mesmo padrão do módulo Campanhas). */
 (function () {
   'use strict';
@@ -13,7 +13,7 @@
   var DIRETORIA = ['leonardo@elevalife.com.br', 'rafael@elevalife.com.br', 'joao@elevalife.com.br'];
   var FONTES = [['', 'Digitado à mão'], ['vendas', 'SIGE: vendas fechadas no ano (R$)'], ['propostas', 'SIGE: propostas enviadas no ano (R$)'], ['conversao', 'SIGE: conversão proposta→venda (valor, %)'], ['mix', 'SIGE: % de upsell/cross-sell no vendido'], ['ticket', 'SIGE: ticket médio das vendas (R$)']];
   var DIAS_SEM_ATUALIZAR = 30;
-  var S = { ord: null, itens: [], host: null, aba: 'dash', ciclo: '', area: '', resp: '', q: '', msg: '', edit: null, fecho: '', ocupado: false };
+  var S = { ord: null, areas: [], msAberto: false, itens: [], host: null, aba: 'dash', ciclo: '', resp: '', q: '', msg: '', edit: null, fecho: '', ocupado: false };
 
   /* ---------- utilidades ---------- */
   function esc(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
@@ -39,6 +39,14 @@
   function jpost(url, method, body) { return api(url, { method: method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); }
 
   /* ---------- dados ---------- */
+  /* filtro de áreas com caixa de seleção (vazio = todas) */
+  function areaOk(a) { return !S.areas.length || S.areas.indexOf(a) > -1; }
+  function areaPadrao() { return S.areas[0] || 'Novas Receitas'; }
+  function areasTxt() { return S.areas.join(', '); }
+  function vAreasSel(areas) {
+    var rot = !S.areas.length ? 'Todas as áreas' : (S.areas.length === 1 ? S.areas[0] : S.areas.length + ' áreas');
+    return '<span class="okr-ms"><button class="okr-btn ghost" data-act="areas-toggle" title="Escolha uma ou mais áreas">' + esc(rot) + ' ▾</button>' + (S.msAberto ? '<div class="okr-msp"><label class="okr-mt"><input type="checkbox" data-ar="__todas"' + (!S.areas.length ? ' checked' : '') + '> <b>Todas as áreas</b></label>' + areas.map(function (a) { return '<label class="okr-mt"><input type="checkbox" data-ar="' + esc(a) + '"' + (S.areas.indexOf(a) > -1 ? ' checked' : '') + '> ' + esc(a) + '</label>'; }).join('') + '</div>' : '') + '</span>';
+  }
   async function carregar() {
     var j = await api('/api/okr');
     S.itens = (j.items || []).map(function (i) { i.pct = num(i.pct); i.meta = num(i.meta); i.atual = num(i.atual); i.ordem = num(i.ordem) || 0; return i; });
@@ -54,7 +62,7 @@
     return Object.keys(m).sort();
   }
   function doCiclo(tipo) {
-    return S.itens.filter(function (i) { return i.tipo === tipo && i.ciclo === S.ciclo && (!S.area || i.area === S.area); })
+    return S.itens.filter(function (i) { return i.tipo === tipo && i.ciclo === S.ciclo && areaOk(i.area); })
       .sort(function (a, b) { return (a.ordem || 0) - (b.ordem || 0); });
   }
   function iniciativas() {
@@ -156,11 +164,11 @@
     var areas = areasDisponiveis();
     var h = '<div class="okr-top"><h2>OKR · ' + esc(cicloRotulo(S.ciclo)) + '</h2>' +
       '<select data-f="ciclo">' + ciclos.map(function (c) { return '<option value="' + c + '"' + (c === S.ciclo ? ' selected' : '') + '>' + esc(cicloRotulo(c)) + '</option>'; }).join('') + '</select>' +
-      '<select data-f="area"><option value="">Todas as áreas</option>' + areas.map(function (a) { return '<option' + (a === S.area ? ' selected' : '') + '>' + esc(a) + '</option>'; }).join('') + '</select>' +
+      vAreasSel(areas) +
       '<button class="okr-btn ghost" data-act="atualizar">↻ Atualizar</button>';
-    if (diretoria()) h += '<button class="okr-btn" data-act="nova-ini">+ Iniciativa</button><button class="okr-btn ghost" data-act="novo-kr">+ KR</button><button class="okr-btn ghost" data-act="novo-ind">+ Indicador</button><button class="okr-btn ghost" data-act="fechar">Fechar ciclo</button><button class="okr-btn ghost" data-act="novo-ciclo">Novo ciclo</button>';
+    if (diretoria()) h += '<button class="okr-btn" data-act="nova-ini">+ Mini Goal</button><button class="okr-btn ghost" data-act="novo-kr">+ KR</button><button class="okr-btn ghost" data-act="novo-obj" title="Cria um novo objetivo (O) começando pelo primeiro KR dele">+ Objetivo</button><button class="okr-btn ghost" data-act="novo-ind">+ Indicador</button><button class="okr-btn ghost" data-act="fechar">Fechar ciclo</button><button class="okr-btn ghost" data-act="novo-ciclo">Novo ciclo</button>';
     h += '</div>';
-    h += '<div class="okr-tabs">' + [['dash', 'Dashboard'], ['painel', 'Painel'], ['ini', 'Iniciativas'], ['fech', 'Fechamentos']].map(function (t) { return '<button class="' + (S.aba === t[0] ? 'on' : '') + '" data-aba="' + t[0] + '">' + t[1] + '</button>'; }).join('') + '</div>';
+    h += '<div class="okr-tabs">' + [['dash', 'Dashboard'], ['est', 'Estrutura OKR'], ['painel', 'Painel'], ['ini', 'Mini Goals'], ['fech', 'Fechamentos']].map(function (t) { return '<button class="' + (S.aba === t[0] ? 'on' : '') + '" data-aba="' + t[0] + '">' + t[1] + '</button>'; }).join('') + '</div>';
     if (S.msg) h += '<div class="okr-msg">' + esc(S.msg) + '</div>';
     return h;
   }
@@ -172,12 +180,12 @@
     var a = +m[1], ini = m[2] === '1' ? new Date(a, 0, 1) : new Date(a, 6, 1), fim = m[2] === '1' ? new Date(a, 6, 1) : new Date(a + 1, 0, 1), h = new Date();
     if (h <= ini) return 0; if (h >= fim) return 1; return (h - ini) / (fim - ini);
   }
-  /* semáforo do KR: compara o avanço médio das iniciativas com a fração do semestre já decorrida */
+  /* semáforo do KR: compara o avanço médio dos mini goals com a fração do semestre já decorrida */
   function krSit(k) {
     var its = doCiclo('INICIATIVA').filter(function (i) { return i.krCod === k.krCod && i.area === k.area; }), rr = resumo(its), esp = fracCiclo(S.ciclo) * 100;
     var bloq = its.filter(function (i) { return i.status === 'Bloqueado'; }).length;
     var o = { k: k, its: its, rr: rr, media: rr.media, bloq: bloq, conc: rr.por['Concluído'] };
-    if (!its.length) { o.cls = 'mut'; o.txt = 'sem iniciativas'; o.ord = 1; return o; }
+    if (!its.length) { o.cls = 'mut'; o.txt = 'sem mini goals'; o.ord = 1; return o; }
     if (rr.media >= 100) { o.cls = 'ok'; o.txt = 'concluído'; o.ord = 4; return o; }
     if (rr.media >= esp * 0.9) { o.cls = bloq ? 'warn' : 'ok'; o.txt = bloq ? 'no ritmo, com item bloqueado' : 'no ritmo'; o.ord = bloq ? 3 : 4; return o; }
     if (rr.media >= esp * 0.6) { o.cls = 'warn'; o.txt = 'atenção' + (bloq ? ' (item bloqueado)' : ''); o.ord = 2.5; return o; }
@@ -192,10 +200,86 @@
   function rosca(r) {
     var rad = 52, c = 2 * Math.PI * rad, off = 0, seg = '';
     STATUS.forEach(function (s) { var n = r.por[s]; if (!n || !r.n) return; var d = c * n / r.n; seg += '<circle cx="70" cy="70" r="' + rad + '" fill="none" stroke="' + COR[s] + '" stroke-width="22" stroke-dasharray="' + d.toFixed(1) + ' ' + (c - d).toFixed(1) + '" stroke-dashoffset="' + (-off).toFixed(1) + '" transform="rotate(-90 70 70)"><title>' + esc(s) + ': ' + n + '</title></circle>'; off += d; });
-    return '<svg viewBox="0 0 140 140" width="130" height="130">' + seg + '<text x="70" y="68" text-anchor="middle" font-family="Montserrat Alternates,Montserrat,sans-serif" font-size="26" font-weight="700" fill="#5E2A30">' + r.n + '</text><text x="70" y="86" text-anchor="middle" font-size="10" fill="#8A7A78">iniciativas</text></svg>';
+    return '<svg viewBox="0 0 140 140" width="130" height="130">' + seg + '<text x="70" y="68" text-anchor="middle" font-family="Montserrat Alternates,Montserrat,sans-serif" font-size="26" font-weight="700" fill="#5E2A30">' + r.n + '</text><text x="70" y="86" text-anchor="middle" font-size="10" fill="#8A7A78">mini goals</text></svg>';
   }
   function bullet(p, esperado, cor) {
     p = Math.max(0, Math.min(100, p)); return '<div class="okr-bul"><i style="width:' + p + '%;background:' + cor + '"></i>' + (esperado != null ? '<u style="left:' + Math.max(0, Math.min(100, esperado)) + '%" title="esperado até hoje"></u>' : '') + '</div>';
+  }
+  /* ---------- estrutura OKR: Objetivo (O) → Resultado-chave (KR) → Mini Goal ---------- */
+  function estrutura() {
+    var krs = doCiclo('KR'), mgs = doCiclo('INICIATIVA'), mapa = {}, ordem = [];
+    krs.forEach(function (k) {
+      var ch = (k.area || '') + '||' + (k.objetivo || '');
+      if (!mapa[ch]) { mapa[ch] = { area: k.area || '', objetivo: k.objetivo || '', krs: [], mgs: [] }; ordem.push(ch); }
+      var s = krSit(k); mapa[ch].krs.push(s); mapa[ch].mgs = mapa[ch].mgs.concat(s.its);
+    });
+    var soltos = mgs.filter(function (i) { return !krs.some(function (k) { return k.krCod === i.krCod && k.area === i.area; }); });
+    return { os: ordem.map(function (c) { return mapa[c]; }), soltos: soltos, krs: krs, mgs: mgs };
+  }
+  function curto(o, i) { var m = /^\s*(OKR\s*\d+)/i.exec(o.objetivo || ''); return m ? m[1].toUpperCase().replace(/\s+/, ' ') : 'O' + (i + 1); }
+  function chips(lista) {
+    var r = resumo(lista);
+    return STATUS.map(function (s) { return r.por[s] ? '<span class="okr-chip" style="background:' + COR[s] + '">' + r.por[s] + ' ' + esc(s) + '</span>' : ''; }).join('');
+  }
+  function corAvanco(m, esp) { return m >= esp * 0.9 ? COR_SEM.ok : m >= esp * 0.6 ? COR_SEM.warn : COR_SEM.bad; }
+  function vContagens(est) {
+    return '<div class="okr-cnt">' +
+      '<div class="okr-cn"><b>' + est.os.length + '</b><span>Objetivos (O)</span>' + est.os.map(function (o, i) { return '<em>' + esc(o.area) + ' · ' + esc(curto(o, i)) + '</em>'; }).join('') + '</div>' +
+      '<div class="okr-cn"><b>' + est.krs.length + '</b><span>Resultados-chave (KR)</span><small>' + est.krs.map(function (k) { return esc(k.krCod); }).join(' · ') + '</small></div>' +
+      '<div class="okr-cn"><b>' + est.mgs.length + '</b><span>Mini Goals</span><div class="okr-kc l">' + chips(est.mgs) + '</div></div></div>';
+  }
+  function vObjDash(est) {
+    var esp = fracCiclo(S.ciclo) * 100;
+    return '<h3 class="okr-h">Objetivos e resultados-chave <small>cada objetivo mostra seus KRs e os Mini Goals por status; clique no KR para abrir</small></h3>' + est.os.map(function (o, i) {
+      var rr = resumo(o.mgs), cor = corAvanco(rr.media, esp);
+      return '<div class="okr-obj"><div class="okr-oh"><div><small>' + esc(o.area) + ' · ' + esc(curto(o, i)) + '</small><b>' + esc(o.objetivo || 'Sem objetivo informado') + '</b><span>' + o.krs.length + ' KR(s) · ' + o.mgs.length + ' mini goal(s)</span></div><div class="okr-op"><b style="color:' + cor + '">' + Math.round(rr.media) + '%</b>' + bullet(rr.media, esp, cor) + '</div></div>' +
+        o.krs.map(function (x) {
+          return '<div class="okr-kr okr-lk" data-edit="' + esc(x.k.__id) + '"><span class="okr-sem" style="background:' + COR_SEM[x.cls] + '"></span><div><small>' + esc(x.k.krCod) + '</small>' + esc(x.k.titulo) + '</div><div class="okr-kc">' + (x.its.length ? chips(x.its) : '<small class="okr-mut">sem mini goals</small>') + '</div><b>' + Math.round(x.media) + '%</b></div>';
+        }).join('') + '</div>';
+    }).join('') + (est.soltos.length ? '<div class="okr-card okr-vazio">' + est.soltos.length + ' mini goal(s) sem KR cadastrado — veja na aba Mini Goals.</div>' : '');
+  }
+  function vEst() {
+    var est = estrutura(), esp = fracCiclo(S.ciclo) * 100, dir = diretoria();
+    var h = vContagens(est);
+    h += '<p class="okr-mut">Leitura no método OKR: <b>O</b> (objetivo) → <b>KR</b> (resultado-chave: como medimos) → <b>Mini Goal</b> (entregas que movem o KR).' + (dir ? ' Use <b>+ KR</b> dentro do objetivo, <b>+ Mini Goal</b> dentro do KR e ✎ para editar.' : ' Você edita (✎) os mini goals em que é responsável.') + '</p>';
+    if (!est.os.length) return h + '<div class="okr-card okr-vazio">Nenhum objetivo neste ciclo/filtro.' + (dir ? ' Use <b>+ Objetivo</b> para começar.' : '') + '</div>';
+    est.os.forEach(function (o, i) {
+      var rr = resumo(o.mgs), cor = corAvanco(rr.media, esp);
+      h += '<div class="okr-obj"><div class="okr-oh"><div><small>' + esc(o.area) + ' · ' + esc(curto(o, i)) + '</small><b>' + esc(o.objetivo || 'Sem objetivo informado') + '</b><span>' + o.krs.length + ' KR(s) · ' + o.mgs.length + ' mini goal(s)</span></div><div class="okr-op"><b style="color:' + cor + '">' + Math.round(rr.media) + '%</b>' + bullet(rr.media, esp, cor) + '</div>' +
+        (dir ? '<div class="okr-oa"><button class="okr-ic" title="Renomear objetivo" data-reno="1" data-area="' + esc(o.area) + '" data-obj="' + esc(o.objetivo) + '">✎</button><button class="okr-btn ghost sm" data-newkr="1" data-area="' + esc(o.area) + '" data-obj="' + esc(o.objetivo) + '">+ KR</button></div>' : '') + '</div>';
+      o.krs.forEach(function (x) {
+        h += '<div class="okr-kbox"><div class="okr-kr"><span class="okr-sem" style="background:' + COR_SEM[x.cls] + '"></span><div><small>' + esc(x.k.krCod) + ' · ' + esc(x.txt || x.cls) + '</small>' + esc(x.k.titulo) + '</div><div class="okr-kc">' + (x.its.length ? chips(x.its) : '<small class="okr-mut">sem mini goals</small>') + '</div><b>' + Math.round(x.media) + '%</b>' +
+          (dir ? '<button class="okr-ic" title="Editar KR" data-edit="' + esc(x.k.__id) + '">✎</button><button class="okr-btn ghost sm" data-newmg="' + esc(x.k.__id) + '">+ Mini Goal</button>' : '') + '</div>';
+        x.its.forEach(function (m) {
+          var st = STATUS.indexOf(m.status) > -1 ? m.status : 'A definir', lk = linkSeguro(m.evidenciaLink), pe = podeEditar(m);
+          h += '<div class="okr-mg' + (pe ? ' okr-lk' : '') + '"' + (pe ? ' data-edit="' + esc(m.__id) + '"' : '') + '><span class="okr-chip" style="background:' + COR[st] + '">' + esc(st) + '</span><div>' + esc(m.titulo) + '<small>' + (esc(m.responsavel) || 'sem responsável') + (m.prazo ? ' · prazo ' + esc(String(m.prazo).split('-').reverse().join('/')) : '') + '</small></div><span>' + (m.pct == null ? '—' : m.pct + '%') + '</span>' +
+            (lk ? '<a class="okr-lnk" href="' + esc(lk) + '" target="_blank" rel="noopener">Evidência ↗</a>' : '') + (pe ? '<span class="okr-ic" title="Editar">✎</span>' : '') + '</div>';
+        });
+        h += '</div>';
+      });
+      h += '</div>';
+    });
+    if (est.soltos.length) h += '<div class="okr-card okr-vazio">' + est.soltos.length + ' mini goal(s) sem KR cadastrado (ver aba Mini Goals): ' + est.soltos.slice(0, 5).map(function (m) { return esc(m.titulo); }).join('; ') + '</div>';
+    return h;
+  }
+  function novoMG(krId) {
+    var k = S.itens.filter(function (i) { return i.__id === krId; })[0]; if (!k) return;
+    S.edit = { it: { tipo: 'INICIATIVA', ciclo: S.ciclo, area: k.area, objetivo: k.objetivo, krCod: k.krCod, krTexto: k.titulo, status: 'Não iniciado', titulo: '', ordem: 9000 + S.itens.length }, erro: '' }; render();
+  }
+  function novoKR(area, obj) {
+    S.edit = { it: { tipo: 'KR', ciclo: S.ciclo, area: area, objetivo: obj, titulo: '', ordem: 9000 + S.itens.length }, erro: '' }; render();
+  }
+  async function renomearObj(area, obj) {
+    if (!diretoria() || S.ocupado) return;
+    var novo = prompt('Novo texto do objetivo (muda o objetivo em todos os KRs e mini goals dele):', obj); if (novo == null) return; novo = novo.trim();
+    if (!novo || novo === obj) return;
+    var alvo = S.itens.filter(function (i) { return i.ciclo === S.ciclo && i.area === area && (i.objetivo || '') === obj && (i.tipo === 'KR' || i.tipo === 'INICIATIVA'); });
+    S.ocupado = true; S.msg = 'Atualizando objetivo...'; render();
+    try {
+      for (var n = 0; n < alvo.length; n++) await jpost('/api/okr', 'PATCH', { id: alvo[n].__id, fields: { objetivo: novo }, _base: alvo[n].alteradoEm || '' });
+      S.msg = 'Objetivo atualizado em ' + alvo.length + ' item(ns).'; await carregar();
+    } catch (er) { S.msg = 'Não foi possível renomear: ' + er.message; try { await carregar(); } catch (x) { } }
+    S.ocupado = false; render();
   }
   function vDash() {
     var lista = doCiclo('INICIATIVA'), kr = doCiclo('KR');
@@ -207,12 +291,15 @@
     var indOk = inds.filter(function (x) { return x.s.cls === 'ok'; }).length;
     var corG = r.media >= esp * 0.9 ? COR_SEM.ok : r.media >= esp * 0.6 ? COR_SEM.warn : COR_SEM.bad;
 
+    var est = estrutura(); h += vContagens(est);
     /* 1) visão executiva */
-    h += '<div class="okr-hero"><div class="okr-hc okr-ring">' + anel(r.media, corG, esp) + '<div><b>Avanço geral do semestre</b><span>média das ' + r.comPct + ' iniciativas com %</span><span>Traço escuro no anel = ' + Math.round(esp) + '% do semestre já decorrido</span></div></div>' +
-      '<div class="okr-hc okr-nums"><div><b style="color:' + COR['Concluído'] + '">' + r.por['Concluído'] + '<small> de ' + r.n + '</small></b><span>iniciativas concluídas</span></div>' +
+    h += '<div class="okr-hero"><div class="okr-hc okr-ring">' + anel(r.media, corG, esp) + '<div><b>Avanço geral do semestre</b><span>média das ' + r.comPct + ' mini goals com %</span><span>Traço escuro no anel = ' + Math.round(esp) + '% do semestre já decorrido</span></div></div>' +
+      '<div class="okr-hc okr-nums"><div><b style="color:' + COR['Concluído'] + '">' + r.por['Concluído'] + '<small> de ' + r.n + '</small></b><span>mini goals concluídos</span></div>' +
       '<div><b style="color:' + COR_SEM.ok + '">' + nv + '</b><span>KRs no ritmo</span></div><div><b style="color:' + COR_SEM.warn + '">' + na + '</b><span>KRs em atenção</span></div><div><b style="color:' + COR_SEM.bad + '">' + nr + '</b><span>KRs abaixo do ritmo</span></div>' +
-      '<div><b style="color:' + COR['Bloqueado'] + '">' + r.por['Bloqueado'] + '</b><span>iniciativas bloqueadas</span></div>' + (inds.length ? '<div><b>' + indOk + '<small> de ' + inds.length + '</small></b><span>indicadores no ritmo/meta</span></div>' : '') + '</div>' +
+      '<div><b style="color:' + COR['Bloqueado'] + '">' + r.por['Bloqueado'] + '</b><span>mini goals bloqueados</span></div>' + (inds.length ? '<div><b>' + indOk + '<small> de ' + inds.length + '</small></b><span>indicadores no ritmo/meta</span></div>' : '') + '</div>' +
       '<div class="okr-hc okr-don">' + rosca(r) + '<div class="okr-leg">' + STATUS.map(function (s) { return r.por[s] ? '<span><i style="background:' + COR[s] + '"></i>' + esc(s) + ' <b>' + r.por[s] + '</b></span>' : ''; }).join('') + '</div></div></div>';
+
+    h += vObjDash(est);
 
     /* 2) indicadores contra a meta */
     if (inds.length) {
@@ -227,7 +314,7 @@
     var areas = Object.keys(porArea).sort();
     h += '<div class="okr-two"><div><h3 class="okr-h">Avanço por área</h3><div class="okr-card okr-pad">' + areas.map(function (a) {
       var rr = resumo(porArea[a]); var st = STATUS.map(function (s) { var w = rr.n ? rr.por[s] / rr.n * 100 : 0; return w ? '<i title="' + esc(s) + ': ' + rr.por[s] + '" style="width:' + w + '%;background:' + COR[s] + '"></i>' : ''; }).join('');
-      return '<div class="okr-ar"><div><b>' + esc(a) + '</b><span>' + Math.round(rr.media) + '%</span></div>' + bullet(rr.media, esp, '#8B3A42') + '<div class="okr-stack sm">' + st + '</div><small>' + rr.n + ' iniciativas · ' + rr.por['Concluído'] + ' concluídas · ' + rr.por['Bloqueado'] + ' bloqueadas</small></div>';
+      return '<div class="okr-ar"><div><b>' + esc(a) + '</b><span>' + Math.round(rr.media) + '%</span></div>' + bullet(rr.media, esp, '#8B3A42') + '<div class="okr-stack sm">' + st + '</div><small>' + rr.n + ' mini goals · ' + rr.por['Concluído'] + ' concluídas · ' + rr.por['Bloqueado'] + ' bloqueadas</small></div>';
     }).join('') + '</div></div>';
 
     /* 4) o que exige decisão */
@@ -235,9 +322,9 @@
     h += '<div><h3 class="okr-h">O que exige decisão <small>' + al.length + ' ponto(s) prioritário(s)</small></h3><div class="okr-card">' + (al.length ? '<table class="okr-t">' + al.slice(0, 7).map(function (a) { return '<tr class="okr-lk" data-edit="' + esc(a.id) + '"><td style="width:26px"><span class="okr-dot n' + a.n + '"></span></td><td><b>' + esc(a.t) + '</b><br><small>' + esc(a.d) + '</small></td></tr>'; }).join('') + '</table>' + (al.length > 7 ? '<small class="okr-mut" style="padding:4px 8px;display:block">e mais ' + (al.length - 7) + ' na aba Painel</small>' : '') : '<div class="okr-mut" style="padding:14px">Nenhum ponto prioritário.</div>') + '</div></div></div>';
 
     /* 5) semáforo dos KRs */
-    h += '<h3 class="okr-h">Semáforo dos resultados-chave <small>avanço das iniciativas comparado ao ' + Math.round(esp) + '% do semestre já decorrido (verde: ≥90% do esperado; amarelo: ≥60%; vermelho: abaixo)</small></h3><div class="okr-card">' +
+    h += '<h3 class="okr-h">Semáforo dos resultados-chave <small>avanço dos mini goals comparado ao ' + Math.round(esp) + '% do semestre já decorrido (verde: ≥90% do esperado; amarelo: ≥60%; vermelho: abaixo)</small></h3><div class="okr-card">' +
       '<table class="okr-t">' + sit.map(function (x) {
-        return '<tr class="okr-lk" data-edit="' + esc(x.k.__id) + '"><td style="width:30px"><span class="okr-sem" style="background:' + COR_SEM[x.cls] + '"></span></td><td><small>' + esc(x.k.area) + ' · ' + esc(x.k.krCod) + '</small><br>' + esc(x.k.titulo) + '</td><td style="width:230px">' + (x.its.length ? bullet(x.media, esp, COR_SEM[x.cls]) + '<small>' + Math.round(x.media) + '% · ' + x.conc + ' de ' + x.its.length + ' concluídas</small>' : '<small class="okr-mut">sem iniciativas</small>') + '</td><td style="width:170px"><b style="color:' + COR_SEM[x.cls] + ';font-size:12px">' + esc(x.txt) + '</b></td></tr>';
+        return '<tr class="okr-lk" data-edit="' + esc(x.k.__id) + '"><td style="width:30px"><span class="okr-sem" style="background:' + COR_SEM[x.cls] + '"></span></td><td><small>' + esc(x.k.area) + ' · ' + esc(x.k.krCod) + '</small><br>' + esc(x.k.titulo) + '</td><td style="width:230px">' + (x.its.length ? bullet(x.media, esp, COR_SEM[x.cls]) + '<small>' + Math.round(x.media) + '% · ' + x.conc + ' de ' + x.its.length + ' concluídas</small>' : '<small class="okr-mut">sem mini goals</small>') + '</td><td style="width:170px"><b style="color:' + COR_SEM[x.cls] + ';font-size:12px">' + esc(x.txt) + '</b></td></tr>';
       }).join('') + '</table></div>';
 
     /* 6) evolução entre ciclos */
@@ -253,9 +340,9 @@
   function vPainel() {
     var lista = doCiclo('INICIATIVA'), r = resumo(lista), h = '';
     if (!S.itens.length || (!lista.length && !doCiclo('KR').length)) {
-      return '<div class="okr-card okr-vazio"><b>Nenhum item neste ciclo.</b><br>' + (diretoria() ? 'Use <b>Carga inicial</b> para importar o OKR GERAL 2º SEM 26 (Novas Receitas e Produtos) ou <b>+ Iniciativa</b> para começar do zero.<br><button class="okr-btn" data-act="semear" style="margin-top:10px">Carga inicial: OKR GERAL 2º SEM 26</button>' : 'Peça à diretoria para carregar os OKRs.') + '</div>';
+      return '<div class="okr-card okr-vazio"><b>Nenhum item neste ciclo.</b><br>' + (diretoria() ? 'Use <b>Carga inicial</b> para importar o OKR GERAL 2º SEM 26 (Novas Receitas e Produtos) ou <b>+ Mini Goal</b> para começar do zero.<br><button class="okr-btn" data-act="semear" style="margin-top:10px">Carga inicial: OKR GERAL 2º SEM 26</button>' : 'Peça à diretoria para carregar os OKRs.') + '</div>';
     }
-    var cards = [['Iniciativas', r.n, '#8B3A42'], ['Concluídas', r.por['Concluído'], COR['Concluído']], ['Em andamento', r.por['Em andamento'], COR['Em andamento']], ['Não iniciadas', r.por['Não iniciado'], COR['Não iniciado']], ['Bloqueadas', r.por['Bloqueado'], COR['Bloqueado']], ['A definir', r.por['A definir'], COR['A definir']]];
+    var cards = [['Mini Goals', r.n, '#8B3A42'], ['Concluídas', r.por['Concluído'], COR['Concluído']], ['Em andamento', r.por['Em andamento'], COR['Em andamento']], ['Não iniciadas', r.por['Não iniciado'], COR['Não iniciado']], ['Bloqueadas', r.por['Bloqueado'], COR['Bloqueado']], ['A definir', r.por['A definir'], COR['A definir']]];
     h += '<div class="okr-kpis">' + cards.map(function (c) { return '<div class="okr-kpi"><b style="color:' + c[2] + '">' + c[1] + '</b><span>' + c[0] + '</span></div>'; }).join('') +
       '<div class="okr-kpi wide"><b>' + Math.round(r.media) + '%</b><span>Avanço médio (' + r.comPct + ' de ' + r.n + ' com %)</span>' + barra(r.media) + '</div></div>';
     h += '<div class="okr-stack">' + STATUS.map(function (s) { var w = r.n ? r.por[s] / r.n * 100 : 0; return w ? '<i title="' + esc(s) + ': ' + r.por[s] + '" style="width:' + w + '%;background:' + COR[s] + '"></i>' : ''; }).join('') + '</div>';
@@ -275,9 +362,9 @@
 
     var kr = doCiclo('KR');
     if (kr.length) {
-      h += '<h3 class="okr-h">Resultados-chave</h3><div class="okr-card"><table class="okr-t"><tr><th>KR</th><th style="width:90px">Iniciativas</th><th style="width:100px">Concluídas</th><th style="width:220px">Avanço</th></tr>' + kr.map(function (k) {
+      h += '<h3 class="okr-h">Resultados-chave</h3><div class="okr-card"><table class="okr-t"><tr><th>KR</th><th style="width:90px">Mini Goals</th><th style="width:100px">Concluídas</th><th style="width:220px">Avanço</th></tr>' + kr.map(function (k) {
         var its = doCiclo('INICIATIVA').filter(function (i) { return i.krCod === k.krCod; }), rr = resumo(its);
-        return '<tr class="okr-lk" data-edit="' + esc(k.__id) + '"><td><small>' + esc(k.area) + ' · ' + esc(k.krCod) + '</small><br>' + esc(k.titulo) + '</td><td>' + its.length + '</td><td>' + rr.por['Concluído'] + '</td><td>' + (its.length ? barra(rr.media) + '<small>' + Math.round(rr.media) + '%</small>' : '<small class="okr-mut">sem iniciativas</small>') + '</td></tr>';
+        return '<tr class="okr-lk" data-edit="' + esc(k.__id) + '"><td><small>' + esc(k.area) + ' · ' + esc(k.krCod) + '</small><br>' + esc(k.titulo) + '</td><td>' + its.length + '</td><td>' + rr.por['Concluído'] + '</td><td>' + (its.length ? barra(rr.media) + '<small>' + Math.round(rr.media) + '%</small>' : '<small class="okr-mut">sem mini goals</small>') + '</td></tr>';
       }).join('') + '</table></div>';
     }
 
@@ -291,22 +378,22 @@
   function vIni() {
     var lista = iniciativas(), h = '';
     var resps = {}; doCiclo('INICIATIVA').forEach(function (i) { String(i.responsavel || '').split(/,| e |\+|\(/).forEach(function (x) { x = x.trim().replace(/\)$/, ''); if (x && x.length < 30) resps[x] = 1; }); });
-    h += '<div class="okr-fil"><input data-f="q" placeholder="Buscar iniciativa, KR, responsável..." value="' + esc(S.q) + '"><select data-f="resp"><option value="">Todos os responsáveis</option>' + Object.keys(resps).sort().map(function (x) { return '<option' + (S.resp === x ? ' selected' : '') + '>' + esc(x) + '</option>'; }).join('') + '</select><span class="okr-mut">' + lista.length + ' iniciativa(s)</span></div>';
+    h += '<div class="okr-fil"><input data-f="q" placeholder="Buscar mini goal, KR, responsável..." value="' + esc(S.q) + '"><select data-f="resp"><option value="">Todos os responsáveis</option>' + Object.keys(resps).sort().map(function (x) { return '<option' + (S.resp === x ? ' selected' : '') + '>' + esc(x) + '</option>'; }).join('') + '</select><span class="okr-mut">' + lista.length + ' mini goal(s)</span></div>';
     STATUS.forEach(function (s) {
       var g = lista.filter(function (i) { return (STATUS.indexOf(i.status) > -1 ? i.status : 'A definir') === s; });
       if (!g.length) return;
-      h += '<div class="okr-grp"><div class="okr-gh" style="background:' + COR[s] + '">' + esc(s) + ' <span>' + g.length + '</span></div><table class="okr-t"><tr>' + thOrd('kr', 'KR', 'width:20%') + thOrd('tit', 'Iniciativa', '') + thOrd('resp', 'Responsável', 'width:14%') + thOrd('pct', '%', 'width:70px') + thOrd('prazo', 'Prazo', 'width:90px') + thOrd('ev', 'Evidência / observação', 'width:20%') + thOrd('link', 'Link da evidência', 'width:110px') + '<th style="width:44px"></th></tr>' +
+      h += '<div class="okr-grp"><div class="okr-gh" style="background:' + COR[s] + '">' + esc(s) + ' <span>' + g.length + '</span></div><table class="okr-t"><tr>' + thOrd('kr', 'KR', 'width:20%') + thOrd('tit', 'Mini Goal', '') + thOrd('resp', 'Responsável', 'width:14%') + thOrd('pct', '%', 'width:70px') + thOrd('prazo', 'Prazo', 'width:90px') + thOrd('ev', 'Evidência / observação', 'width:20%') + thOrd('link', 'Link da evidência', 'width:110px') + '<th style="width:44px"></th></tr>' +
         ordenar(g).map(function (i) {
           var ev = [i.evidencia ? '<b>Evid.:</b> ' + linkar(i.evidencia) : '', i.obs ? esc(i.obs) : ''].filter(Boolean).join('<br>');
           return '<tr><td><small>' + esc(i.area) + ' · ' + esc(i.krCod) + '</small><br>' + esc(i.krTexto) + '</td><td>' + esc(i.titulo) + '</td><td>' + (esc(i.responsavel) || '<span class="okr-bad">sem responsável</span>') + '</td><td>' + (i.pct == null ? '<span class="okr-mut">—</span>' : i.pct + '%') + '</td><td>' + (i.prazo ? esc(String(i.prazo).split('-').reverse().join('/')) : '') + '</td><td class="okr-ev">' + (ev || (s === 'Concluído' ? '<span class="okr-bad">sem evidência</span>' : '')) + '</td><td class="okr-lkc">' + (linkSeguro(i.evidenciaLink) ? '<a class="okr-lnk" href="' + esc(linkSeguro(i.evidenciaLink)) + '" target="_blank" rel="noopener" title="' + esc(linkSeguro(i.evidenciaLink)) + '">Abrir ↗</a>' : '<span class="okr-mut">—</span>') + '</td><td>' + (podeEditar(i) ? '<button class="okr-ic" title="Atualizar" data-edit="' + esc(i.__id) + '">✎</button>' : '') + '</td></tr>';
         }).join('') + '</table></div>';
     });
-    if (!lista.length) h += '<div class="okr-card okr-vazio">Nenhuma iniciativa para o filtro.</div>';
+    if (!lista.length) h += '<div class="okr-card okr-vazio">Nenhum mini goal para o filtro.</div>';
     return h;
   }
   /* só http(s) vira link clicável */
   function linkSeguro(u) { u = String(u == null ? '' : u).trim(); return /^https?:\/\/[^\s<>"']+$/i.test(u) ? u : ''; }
-  /* classificação das colunas da tabela de iniciativas: 1º clique crescente (A-Z / menor), 2º decrescente (Z-A / maior), 3º volta à ordem original */
+  /* classificação das colunas da tabela de mini goals: 1º clique crescente (A-Z / menor), 2º decrescente (Z-A / maior), 3º volta à ordem original */
   var ORD = {
     kr: { t: 's', f: function (i) { return String(i.area || '') + ' ' + String(i.krCod || ''); } },
     tit: { t: 's', f: function (i) { return i.titulo; } },
@@ -336,11 +423,11 @@
 
   function vFech() {
     var fs = S.itens.filter(function (i) { return i.tipo === 'FECHAMENTO'; }).sort(function (a, b) { return String(b.prazo || b.alteradoEm).localeCompare(String(a.prazo || a.alteradoEm)); });
-    var h = '<p class="okr-mut">Cada fechamento guarda uma foto do ciclo (contagens, avanço médio, indicadores e cada iniciativa) para comparar com o que está hoje.</p>';
+    var h = '<p class="okr-mut">Cada fechamento guarda uma foto do ciclo (contagens, avanço médio, indicadores e cada mini goal) para comparar com o que está hoje.</p>';
     if (!fs.length) return h + '<div class="okr-card okr-vazio">Nenhum fechamento ainda. A diretoria usa <b>Fechar ciclo</b> na reunião de fechamento.</div>';
     h += '<div class="okr-fcs">' + fs.map(function (f) {
       var s = snap(f), t = s && s.total || { n: 0, media: 0 };
-      return '<div class="okr-card okr-fc' + (S.fecho === f.__id ? ' on' : '') + '" data-fecho="' + esc(f.__id) + '"><b>' + esc(f.titulo) + '</b><small>' + esc(cicloRotulo(f.ciclo)) + ' · ' + esc(String(f.prazo || '').split('-').reverse().join('/')) + '</small><span>' + t.n + ' iniciativas · avanço ' + Math.round(t.media) + '%</span><span>' + STATUS.map(function (x) { return (t.por && t.por[x]) ? esc(x) + ' ' + t.por[x] : ''; }).filter(Boolean).join(' · ') + '</span></div>';
+      return '<div class="okr-card okr-fc' + (S.fecho === f.__id ? ' on' : '') + '" data-fecho="' + esc(f.__id) + '"><b>' + esc(f.titulo) + '</b><small>' + esc(cicloRotulo(f.ciclo)) + ' · ' + esc(String(f.prazo || '').split('-').reverse().join('/')) + '</small><span>' + t.n + ' mini goals · avanço ' + Math.round(t.media) + '%</span><span>' + STATUS.map(function (x) { return (t.por && t.por[x]) ? esc(x) + ' ' + t.por[x] : ''; }).filter(Boolean).join(' · ') + '</span></div>';
     }).join('') + '</div>';
     var sel = fs.filter(function (f) { return f.__id === S.fecho; })[0];
     if (sel) h += comparar(sel);
@@ -357,8 +444,8 @@
       return { a: a, n: n };
     }).filter(function (x) { return !x.n || x.n.status !== x.a.status || (x.n.pct == null ? null : x.n.pct) !== (x.a.pct == null ? null : x.a.pct); });
     var h = '<h3 class="okr-h">Mudanças desde "' + esc(f.titulo) + '"</h3>';
-    if (!linhas.length) return h + '<div class="okr-card okr-mut">Nenhuma iniciativa mudou de status ou % desde esse fechamento.</div>';
-    return h + '<div class="okr-card"><table class="okr-t"><tr><th>Iniciativa</th><th>No fechamento</th><th>Hoje</th></tr>' + linhas.map(function (x) {
+    if (!linhas.length) return h + '<div class="okr-card okr-mut">Nenhum mini goal mudou de status ou % desde esse fechamento.</div>';
+    return h + '<div class="okr-card"><table class="okr-t"><tr><th>Mini Goal</th><th>No fechamento</th><th>Hoje</th></tr>' + linhas.map(function (x) {
       var fm = function (st, p) { return esc(st) + (p != null ? ' · ' + p + '%' : ''); };
       return '<tr><td><small>' + esc(x.a.area) + '</small><br>' + esc(x.a.titulo) + '</td><td>' + fm(x.a.status, x.a.pct) + '</td><td>' + (x.n ? fm(x.n.status, x.n.pct) : '<span class="okr-bad">excluída</span>') + '</td></tr>';
     }).join('') + '</table></div>';
@@ -370,7 +457,7 @@
     var it = e.it, novo = !it.__id, tudo = diretoria(), tipo = it.tipo;
     var campo = function (rot, html) { return '<label class="okr-f"><span>' + rot + '</span>' + html + '</label>'; };
     var krs = S.itens.filter(function (i) { return i.tipo === 'KR' && i.ciclo === it.ciclo && i.area === it.area; });
-    var h = '<div class="okr-ov"><div class="okr-md"><div class="okr-mh"><b>' + (novo ? 'Novo ' : '') + (tipo === 'KR' ? 'Resultado-chave' : tipo === 'INDICADOR' ? 'Indicador' : 'Iniciativa') + '</b><button class="okr-x" data-act="fechar-modal">×</button></div><div class="okr-mb">';
+    var h = '<div class="okr-ov"><div class="okr-md"><div class="okr-mh"><b>' + (novo ? 'Novo ' : '') + (tipo === 'KR' ? 'Resultado-chave' : tipo === 'INDICADOR' ? 'Indicador' : 'Mini Goal') + '</b><button class="okr-x" data-act="fechar-modal">×</button></div><div class="okr-mb">';
     if (tudo) {
       h += campo('Título', '<textarea data-e="titulo" rows="2">' + esc(it.titulo) + '</textarea>');
       if (novo) h += campo('Área', '<input data-e="area" list="okr-areas" value="' + esc(it.area) + '"><datalist id="okr-areas">' + areasDisponiveis().map(function (a) { return '<option value="' + esc(a) + '">'; }).join('') + '</datalist>');
@@ -390,14 +477,14 @@
     h += campo('Evidência (link ou descrição de onde está)', '<textarea data-e="evidencia" rows="2">' + esc(it.evidencia) + '</textarea>');
     if (tipo === 'INICIATIVA') h += campo('Link da evidência (imagem ou tela que comprova — começa com https://)', '<input data-e="evidenciaLink" type="url" placeholder="https://..." value="' + esc(it.evidenciaLink) + '">');
     h += campo('Observação', '<textarea data-e="obs" rows="3">' + esc(it.obs) + '</textarea>');
-    if (!tudo && !novo) h += '<p class="okr-mut">Você pode atualizar status, %, evidência e observação. Troca de responsável e novas iniciativas são com a diretoria.</p>';
+    if (!tudo && !novo) h += '<p class="okr-mut">Você pode atualizar status, %, evidência e observação. Troca de responsável e novos mini goals são com a diretoria.</p>';
     h += '</div><div class="okr-mf">' + (tudo && !novo ? '<button class="okr-btn ghost bad" data-act="excluir">Excluir</button>' : '') + '<span style="flex:1"></span><button class="okr-btn ghost" data-act="fechar-modal">Cancelar</button><button class="okr-btn" data-act="salvar"' + (S.ocupado ? ' disabled' : '') + '>Salvar</button></div>' + (e.erro ? '<div class="okr-msg" style="margin:0 16px 12px">' + esc(e.erro) + '</div>' : '') + '</div></div>';
     return h;
   }
 
   function render() {
     if (!S.host) return;
-    var corpo = S.aba === 'dash' ? vDash() : S.aba === 'painel' ? vPainel() : S.aba === 'ini' ? vIni() : vFech();
+    var corpo = S.aba === 'dash' ? vDash() : S.aba === 'est' ? vEst() : S.aba === 'painel' ? vPainel() : S.aba === 'ini' ? vIni() : vFech();
     var foco = document.activeElement && document.activeElement.getAttribute && document.activeElement.getAttribute('data-f') === 'q';
     S.host.innerHTML = '<div class="okr">' + vTopo() + corpo + '</div>' + vModal();
     if (foco) { var q = S.host.querySelector('[data-f="q"]'); if (q) { q.focus(); q.setSelectionRange(q.value.length, q.value.length); } }
@@ -410,7 +497,7 @@
     S.edit = { it: Object.assign({}, it), erro: '' }; render();
   }
   function novoItem(tipo) {
-    var base = { tipo: tipo, ciclo: S.ciclo, area: S.area || 'Novas Receitas', status: tipo === 'INICIATIVA' ? 'Não iniciado' : '', titulo: '', ordem: 9000 + S.itens.length };
+    var base = { tipo: tipo, ciclo: S.ciclo, area: areaPadrao(), status: tipo === 'INICIATIVA' ? 'Não iniciado' : '', titulo: '', ordem: 9000 + S.itens.length };
     if (tipo === 'INDICADOR') { base.unidade = 'R$'; }
     S.edit = { it: base, erro: '' }; render();
   }
@@ -431,13 +518,13 @@
     if (campos.pct != null && (campos.pct < 0 || campos.pct > 100)) { e.erro = 'O % precisa estar entre 0 e 100.'; return render(); }
     var st = campos.status || it.status;
     if (it.tipo === 'INICIATIVA' && st === 'Concluído' && (campos.pct === undefined ? it.pct : campos.pct) !== 100) campos.pct = 100;
-    if (campos.krCod !== undefined && it.tipo === 'INICIATIVA') { var k = S.itens.filter(function (x) { return x.tipo === 'KR' && x.ciclo === it.ciclo && x.krCod === campos.krCod && x.area === (campos.area || it.area); })[0]; campos.krTexto = k ? k.titulo : ''; campos.objetivo = k ? k.objetivo : (it.objetivo || ''); }
+    if (campos.krCod !== undefined && it.tipo === 'INICIATIVA') { var k = S.itens.filter(function (x) { return x.tipo === 'KR' && x.ciclo === it.ciclo && x.krCod === campos.krCod && x.area === (campos.area || it.area); })[0]; campos.krTexto = k ? k.titulo : ''; campos.objetivo = k ? (k.objetivo || '') : (it.objetivo || ''); campos.objetivo = k ? k.objetivo : (it.objetivo || ''); }
     if (novo && !String(campos.titulo || '').trim()) { e.erro = 'Escreva o título.'; return render(); }
     if (novo && it.tipo === 'KR' && !String(campos.krCod || '').trim()) { e.erro = 'Informe o código do KR (ex.: NR-KR7).'; return render(); }
     if (!novo && !Object.keys(campos).length) { S.edit = null; return render(); }
     S.ocupado = true; render();
     try {
-      if (novo) await jpost('/api/okr', 'POST', Object.assign({ tipo: it.tipo, ciclo: it.ciclo, area: it.area, ordem: it.ordem }, campos));
+      if (novo) await jpost('/api/okr', 'POST', Object.assign({ tipo: it.tipo, ciclo: it.ciclo, area: it.area, objetivo: it.objetivo, ordem: it.ordem }, campos));
       else await jpost('/api/okr', 'PATCH', { id: it.__id, fields: campos, _base: it.alteradoEm || '' });
       S.edit = null; S.msg = 'Salvo.'; await carregar();
     } catch (er) { e.erro = er.message; }
@@ -451,21 +538,21 @@
     render();
   }
   async function fecharCiclo() {
-    var lista = doCiclo('INICIATIVA'); if (!lista.length) { S.msg = 'Não há iniciativas neste ciclo/filtro.'; return render(); }
-    var nome = prompt('Nome do fechamento:', 'Fechamento ' + cicloRotulo(S.ciclo) + (S.area ? ' · ' + S.area : '')); if (!nome) return;
+    var lista = doCiclo('INICIATIVA'); if (!lista.length) { S.msg = 'Não há mini goals neste ciclo/filtro.'; return render(); }
+    var nome = prompt('Nome do fechamento:', 'Fechamento ' + cicloRotulo(S.ciclo) + (S.areas.length ? ' · ' + areasTxt() : '')); if (!nome) return;
     var porArea = {}; lista.forEach(function (i) { (porArea[i.area] = porArea[i.area] || []).push(i); });
     var areas = {}; Object.keys(porArea).forEach(function (a) { areas[a] = resumo(porArea[a]); });
     var inds = doCiclo('INDICADOR').map(function (i) { var v = valorIndicador(i).v; return { titulo: i.titulo, area: i.area, valor: v, meta: i.meta, unidade: i.unidade }; });
-    var sn = { data: hojeISO(), filtroArea: S.area, total: resumo(lista), areas: areas, indicadores: inds, itens: lista.map(function (i) { return { id: i.__id, area: i.area, krCod: i.krCod, titulo: i.titulo, responsavel: i.responsavel, status: i.status, pct: i.pct }; }) };
-    try { await jpost('/api/okr', 'POST', { tipo: 'FECHAMENTO', ciclo: S.ciclo, area: S.area, titulo: nome, prazo: hojeISO(), snapshotJson: JSON.stringify(sn), ordem: 0 }); S.msg = 'Ciclo fechado e guardado em Fechamentos.'; S.aba = 'fech'; await carregar(); } catch (er) { S.msg = 'Não foi possível fechar: ' + er.message; }
+    var sn = { data: hojeISO(), filtroArea: areasTxt(), total: resumo(lista), areas: areas, indicadores: inds, itens: lista.map(function (i) { return { id: i.__id, area: i.area, krCod: i.krCod, titulo: i.titulo, responsavel: i.responsavel, status: i.status, pct: i.pct }; }) };
+    try { await jpost('/api/okr', 'POST', { tipo: 'FECHAMENTO', ciclo: S.ciclo, area: areasTxt(), titulo: nome, prazo: hojeISO(), snapshotJson: JSON.stringify(sn), ordem: 0 }); S.msg = 'Ciclo fechado e guardado em Fechamentos.'; S.aba = 'fech'; await carregar(); } catch (er) { S.msg = 'Não foi possível fechar: ' + er.message; }
     render();
   }
   async function novoCiclo() {
     var cod = prompt('Código do novo ciclo (AAAA-1S ou AAAA-2S, ex.: 2027-1S):', ''); if (!cod) return; cod = cod.trim().toUpperCase();
     if (!/^\d{4}-[12]S$/.test(cod)) { S.msg = 'Código inválido. Use AAAA-1S ou AAAA-2S.'; return render(); }
     if (S.itens.some(function (i) { return i.ciclo === cod && i.tipo !== 'FECHAMENTO'; })) { S.msg = 'Esse ciclo já tem itens.'; return render(); }
-    var fonte = S.itens.filter(function (i) { return i.ciclo === S.ciclo && i.tipo !== 'FECHAMENTO' && i.status !== 'Concluído' && (!S.area || i.area === S.area); });
-    var okSim = window.sigeConfirm ? await window.sigeConfirm('Criar o ciclo ' + cicloRotulo(cod) + ' copiando ' + fonte.length + ' item(ns) que NÃO estão concluídos em ' + cicloRotulo(S.ciclo) + ' (KRs, indicadores e iniciativas abertas)?') : confirm('Copiar ' + fonte.length + ' itens abertos para ' + cod + '?');
+    var fonte = S.itens.filter(function (i) { return i.ciclo === S.ciclo && i.tipo !== 'FECHAMENTO' && i.status !== 'Concluído' && areaOk(i.area); });
+    var okSim = window.sigeConfirm ? await window.sigeConfirm('Criar o ciclo ' + cicloRotulo(cod) + ' copiando ' + fonte.length + ' item(ns) que NÃO estão concluídos em ' + cicloRotulo(S.ciclo) + ' (KRs, indicadores e mini goals abertos)?') : confirm('Copiar ' + fonte.length + ' itens abertos para ' + cod + '?');
     if (!okSim) return;
     S.msg = 'Criando ciclo...'; render();
     try {
@@ -539,15 +626,22 @@
   function ligar(host) {
     host.addEventListener('click', function (ev) {
       var t = ev.target;
+      if (S.msAberto && !(t.closest && t.closest('.okr-ms'))) { S.msAberto = false; render(); }
       var ab = t.closest && t.closest('[data-aba]'); if (ab) { S.aba = ab.getAttribute('data-aba'); S.msg = ''; return render(); }
       var od = t.closest && t.closest('[data-ord]'); if (od) { var ko = od.getAttribute('data-ord'); S.ord = !S.ord || S.ord.k !== ko ? { k: ko, d: 1 } : (S.ord.d > 0 ? { k: ko, d: -1 } : null); return render(); }
+      if (t.closest && t.closest('a.okr-lnk')) return;
+      var nm = t.closest && t.closest('[data-newmg]'); if (nm) return novoMG(nm.getAttribute('data-newmg'));
+      var nk = t.closest && t.closest('[data-newkr]'); if (nk) return novoKR(nk.getAttribute('data-area'), nk.getAttribute('data-obj'));
+      var rn = t.closest && t.closest('[data-reno]'); if (rn) return renomearObj(rn.getAttribute('data-area'), rn.getAttribute('data-obj'));
       var ed = t.closest && t.closest('[data-edit]'); if (ed) { return abrirEdicao(ed.getAttribute('data-edit')); }
       var fc = t.closest && t.closest('[data-fecho]'); if (fc) { S.fecho = fc.getAttribute('data-fecho'); return render(); }
       var a = t.closest && t.closest('[data-act]'); if (!a) return;
       var act = a.getAttribute('data-act');
       if (act === 'atualizar') { S.msg = ''; S.itens = []; render(); carregar().then(render).catch(function (e) { S.msg = 'Não foi possível carregar: ' + e.message; render(); }); }
+      else if (act === 'areas-toggle') { S.msAberto = !S.msAberto; render(); }
       else if (act === 'nova-ini') novoItem('INICIATIVA');
       else if (act === 'novo-kr') novoItem('KR');
+      else if (act === 'novo-obj') novoKR(areaPadrao(), '');
       else if (act === 'novo-ind') novoItem('INDICADOR');
       else if (act === 'fechar') fecharCiclo();
       else if (act === 'novo-ciclo') novoCiclo();
@@ -557,8 +651,10 @@
       else if (act === 'excluir') excluir();
     });
     host.addEventListener('change', function (ev) {
+      var ar = ev.target.getAttribute && ev.target.getAttribute('data-ar');
+      if (ar != null) { if (ar === '__todas') S.areas = []; else { var ix = S.areas.indexOf(ar); if (ix > -1) S.areas.splice(ix, 1); else S.areas.push(ar); } return render(); }
       var f = ev.target.getAttribute && ev.target.getAttribute('data-f'); if (!f) return;
-      S[f] = ev.target.value; if (f === 'ciclo') { S.area = ''; S.fecho = ''; } render();
+      S[f] = ev.target.value; if (f === 'ciclo') { S.areas = []; S.fecho = ''; } render();
     });
     host.addEventListener('input', function (ev) {
       if (ev.target.getAttribute && ev.target.getAttribute('data-f') === 'q') { S.q = ev.target.value; clearTimeout(S._qt); S._qt = setTimeout(render, 250); }
@@ -577,7 +673,7 @@
     '.okr-h{font-family:"Montserrat Alternates",Montserrat,sans-serif;font-size:15px;color:#5E2A30;margin:20px 0 8px}.okr-h small{font-family:Montserrat,sans-serif;font-weight:400;font-size:11.5px;color:#8A7A78;margin-left:8px}' +
     '.okr-inds{display:flex;flex-wrap:wrap;gap:10px}.okr-ind{background:#fff;border:1px solid #EADDE0;border-radius:12px;padding:12px 14px;width:236px;cursor:pointer}.okr-ind:hover{box-shadow:0 2px 8px rgba(94,42,48,.18)}.okr-ind small{display:block;color:#8A7A78;font-size:10.5px;text-transform:uppercase;letter-spacing:.4px}.okr-ind b{display:block;font-family:"Montserrat Alternates",Montserrat,sans-serif;font-size:22px;color:#8B3A42;margin:2px 0}.okr-ind span{font-size:12px;line-height:1.3;display:block;min-height:32px}.okr-ind em{font-style:normal;font-size:11px;font-weight:700}.okr-ind em.ok{color:#2E7D5B}.okr-ind em.bad{color:#B23A48}.okr-ind em.mut{color:#8A7A78}' +
     '.okr-card{background:#fff;border:1px solid #EADDE0;border-radius:12px;padding:6px 10px;margin-bottom:10px;overflow-x:auto}.okr-vazio{padding:22px;text-align:center;color:#5E2A30}' +
-    '.okr-t{width:100%;border-collapse:collapse;font-size:12.5px}.okr-th{cursor:pointer;user-select:none}.okr-th:hover,.okr-th.on{color:#8B3A42}.okr-ar2{font-size:9px}.okr-lkc{white-space:nowrap}.okr-lnk{color:#8B3A42;font-weight:700;text-decoration:none;border:1px solid #C99AA0;border-radius:6px;padding:2px 8px;font-size:12px}.okr-lnk:hover{background:#EBD9DB}.okr-t th{text-align:left;font-size:11px;color:#8A7A78;padding:6px 8px;border-bottom:1px solid #EADDE0;white-space:nowrap}.okr-t td{padding:7px 8px;border-top:1px solid #F0E6E7;vertical-align:top}.okr-t small{color:#8A7A78;font-size:11px}.okr-lk{cursor:pointer}.okr-lk:hover td{background:#FBF6F2}' +
+    '.okr-t{width:100%;border-collapse:collapse;font-size:12.5px}.okr-cnt{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin-bottom:14px}.okr-cn{background:#fff;border:1px solid #EADDE0;border-radius:12px;padding:14px 16px}.okr-cn b{display:block;font-family:Montserrat Alternates,Montserrat,sans-serif;font-size:34px;color:#8B3A42;line-height:1}.okr-cn>span{display:block;font-weight:700;font-size:12px;color:#5E2A30;margin:4px 0 6px}.okr-cn small{display:block;font-size:11px;color:#8A7A78;line-height:1.5}.okr-cn em{display:block;font-style:normal;font-size:11px;color:#3A2A2E;line-height:1.5}.okr-obj{background:#fff;border:1px solid #EADDE0;border-radius:12px;margin-bottom:14px;overflow:hidden}.okr-oh{display:flex;gap:14px;align-items:center;justify-content:space-between;padding:12px 16px;background:#EBD9DB;flex-wrap:wrap}.okr-oh>div:first-child{flex:1;min-width:240px}.okr-oh small{display:block;font-size:11px;color:#8B3A42;font-weight:700}.okr-oh b{display:block;font-size:14px;color:#5E2A30;margin:2px 0}.okr-oh span{font-size:11px;color:#8A7A78}.okr-op{width:170px;font-size:12px}.okr-op b{font-family:Montserrat Alternates,Montserrat,sans-serif;font-size:22px;margin:0}.okr-oa{display:flex;gap:6px;align-items:center}.okr-kbox{border-top:1px solid #EADDE0}.okr-kr{display:flex;gap:10px;align-items:center;padding:10px 16px;font-size:13px;color:#3A2A2E;border-top:1px solid #EADDE0}.okr-kbox .okr-kr{border-top:0}.okr-kr>div:nth-child(2){flex:1}.okr-kr small{display:block;font-size:11px;color:#8A7A78;font-weight:700}.okr-kc{display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end;max-width:46%}.okr-kc.l{justify-content:flex-start;max-width:none}.okr-chip{color:#fff;border-radius:999px;padding:1px 8px;font-size:10px;font-weight:700;white-space:nowrap}.okr-mg{display:flex;gap:10px;align-items:center;padding:7px 16px 7px 34px;font-size:12px;border-top:1px dashed #EADDE0}.okr-mg>div{flex:1}.okr-mg small{display:block;color:#8A7A78;font-size:11px}.okr-kr.okr-lk:hover,.okr-mg.okr-lk:hover{background:#F5EFEA;cursor:pointer}.okr-btn.sm{padding:3px 9px;font-size:11px}.okr-ms{position:relative;display:inline-block}.okr-msp{position:absolute;z-index:30;top:100%;left:0;margin-top:4px;background:#fff;border:1px solid #EADDE0;border-radius:10px;box-shadow:0 6px 18px rgba(94,42,48,.15);padding:8px 10px;min-width:210px;max-height:300px;overflow:auto}.okr-mt{display:flex;gap:8px;align-items:center;padding:5px 2px;font-size:13px;color:#3A2A2E;cursor:pointer}.okr-th{cursor:pointer;user-select:none}.okr-th:hover,.okr-th.on{color:#8B3A42}.okr-ar2{font-size:9px}.okr-lkc{white-space:nowrap}.okr-lnk{color:#8B3A42;font-weight:700;text-decoration:none;border:1px solid #C99AA0;border-radius:6px;padding:2px 8px;font-size:12px}.okr-lnk:hover{background:#EBD9DB}.okr-t th{text-align:left;font-size:11px;color:#8A7A78;padding:6px 8px;border-bottom:1px solid #EADDE0;white-space:nowrap}.okr-t td{padding:7px 8px;border-top:1px solid #F0E6E7;vertical-align:top}.okr-t small{color:#8A7A78;font-size:11px}.okr-lk{cursor:pointer}.okr-lk:hover td{background:#FBF6F2}' +
     '.okr-dot{display:inline-block;width:11px;height:11px;border-radius:50%;background:#C9822B}.okr-dot.n1{background:#C9822B}.okr-dot.n2{background:#D9704A}.okr-dot.n3{background:#B23A48}' +
     '.okr-fil{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}.okr-fil input{min-width:260px}' +
     '.okr-grp{background:#fff;border:1px solid #EADDE0;border-radius:12px;margin-bottom:14px;overflow:hidden}.okr-gh{color:#fff;font-weight:700;font-size:13px;padding:8px 14px}.okr-gh span{background:#fff;color:#3A2A2E;border-radius:10px;padding:1px 9px;margin-left:6px;font-size:12px}.okr-grp .okr-t{table-layout:fixed}.okr-ev{font-size:11.5px;word-break:break-word}' +
