@@ -302,8 +302,7 @@ td .up{color:var(--ok);font-weight:700}
   #view-crm .board{overflow-x:auto;-webkit-overflow-scrolling:touch;scroll-snap-type:x mandatory;padding:8px 16px 20px}
   #view-crm .col{flex:0 0 82vw;scroll-snap-align:start;max-height:calc(100vh - 160px)}
   #view-crm .col.collapsed{flex:0 0 46px}
-  #view-renov .wrap,#view-qual .wrap{padding:12px 14px}
-  #view-renov table,#view-qual table,#view-tarefas table{display:block;overflow-x:auto;white-space:nowrap}
+  #view-tarefas table{display:block;overflow-x:auto;white-space:nowrap}
   .wrap{padding:12px 14px}
   .kpis{gap:10px}
 }
@@ -405,8 +404,6 @@ td .up{color:var(--ok);font-weight:700}
           <div class="subnav" id="subnav-comercial">
             <button class="subitem on" data-v="painel"><span class="ic">📊</span><span class="lbl">Painel KPI</span></button>
             <button class="subitem" data-v="crm"><span class="ic">🗂️</span><span class="lbl">CRM · Kanban</span></button>
-            <button class="subitem" data-v="renov"><span class="ic">🔄</span><span class="lbl">Renovações</span></button>
-            <button class="subitem" data-v="qual"><span class="ic">🎯</span><span class="lbl">Qualificação</span></button>
             <button class="subitem" data-v="campanhas"><span class="ic">📣</span><span class="lbl">Campanhas</span></button>
             <button class="subitem" data-v="okr"><span class="ic">🎯</span><span class="lbl">OKR</span></button>
             <button class="subitem" data-v="tarefas"><span class="ic">✅</span><span class="lbl">Tarefas</span></button>
@@ -732,43 +729,6 @@ td .up{color:var(--ok);font-weight:700}
 </div>
   </section>
 
-  <section class="view" id="view-renov" hidden>
-    <div class="wrap">
-      <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end;margin-bottom:14px">
-        <label style="font-size:11px;color:var(--mut);font-weight:600;display:flex;flex-direction:column;gap:3px">Vigência
-          <select id="rn-fvig" onchange="renderRenov()" style="font-size:13px;padding:6px 9px;border:1px solid var(--ln);border-radius:8px;background:#fff">
-            <option value="">Todas</option><option value="venc">Vencidos</option><option value="90">Vence em ≤90 dias</option><option value="vig">Vigentes</option></select></label>
-        <label style="font-size:11px;color:var(--mut);font-weight:600;display:flex;flex-direction:column;gap:3px">Responsável
-          <select id="rn-fresp" onchange="renderRenov()" style="font-size:13px;padding:6px 9px;border:1px solid var(--ln);border-radius:8px;background:#fff"><option value="">Todos</option></select></label>
-        <label style="font-size:11px;color:var(--mut);font-weight:600;display:flex;flex-direction:column;gap:3px">Cliente / serviço
-          <input id="rn-fcli" type="search" oninput="renderRenov()" placeholder="filtrar..." style="font-size:13px;padding:6px 9px;border:1px solid var(--ln);border-radius:8px"></label>
-        <button class="btn gh" onclick="reloadData()">↻ Atualizar</button>
-        <button class="btn" onclick="novoContrato()">＋ Novo contrato</button>
-      </div>
-      <div class="kpis">
-        <div class="kpi"><div class="l">Contratos recorrentes</div><div class="v" id="rn-qtd">–</div></div>
-        <div class="kpi"><div class="l">Vencidos</div><div class="v" id="rn-venc" style="color:#B0463F">–</div></div>
-        <div class="kpi"><div class="l">Vencem em ≤90 dias</div><div class="v" id="rn-prox" style="color:#8A5A2B">–</div></div>
-        <div class="kpi"><div class="l">Base mensal (Σ)</div><div class="v" id="rn-base">–</div></div>
-      </div>
-      <table><thead><tr><th>Cliente</th><th>Serviço</th><th>Unidade</th><th>Resp.</th><th>Vig. fim</th><th>Vigência</th><th>Valor atual</th><th>IPCA</th><th>Novo valor</th><th>Renovação</th><th></th></tr></thead><tbody id="rn-body"></tbody></table>
-      <p class="hint">Vigência calculada pela <b>data de fim do contrato</b> vs. hoje. O <b>IPCA</b> vem da planilha quando já calculado (aniversário do contrato); quando não, você informa na minuta. <b>Renovar</b> abre a minuta editável e permite <b>enviar por e-mail ao responsável</b> (com cópia para leonardo@ e rafael@). Não vai ao cliente.</p>
-    </div>
-  </section>
-
-  <section class="view" id="view-qual" hidden>
-    <div class="wrap">
-      <div class="kpis">
-        <div class="kpi"><div class="l">Leads em aberto</div><div class="v" id="q-abertos">–</div></div>
-        <div class="kpi"><div class="l">🔥 Quentes</div><div class="v" id="q-quentes">–</div></div>
-        <div class="kpi"><div class="l">🟠 Mornos</div><div class="v" id="q-mornos">–</div></div>
-        <div class="kpi"><div class="l">Pipeline qualificado (Σ)</div><div class="v" id="q-valor">–</div></div>
-      </div>
-      <table><thead><tr><th>Score</th><th>Lead</th><th>ICP</th><th>Serviço</th><th>Consultor</th><th>Estágio</th><th>Valor</th><th></th></tr></thead><tbody id="q-body"></tbody></table>
-      <p class="hint">Score = ICP + proposta enviada + valor + estágio + recência + cliente atual. Ranqueia quem chamar primeiro. <b>Sincronizar</b> registra o lead no canal e prepara envio ao ActiveCampaign.</p>
-    </div>
-  </section>
-
   <section class="view" id="view-tarefas" hidden>
     <div class="wrap">
       <div class="kpis">
@@ -974,53 +934,6 @@ td .up{color:var(--ok);font-weight:700}
   </section>
 
   
-</div></div>
-
-<!-- MODAL minuta de renovacao (editavel) -->
-<div class="ov" id="ov2"><div class="mdl">
-  <div class="mh"><h3>Minuta de renovação</h3><button class="x" onclick="document.getElementById('ov2').classList.remove('on')">&times;</button></div>
-  <div class="mb">
-    <div style="display:flex;gap:10px;flex-wrap:wrap">
-      <label style="flex:1;min-width:150px">Valor atual (R$)<input id="mn-valor" type="text" inputmode="decimal" oninput="maskMoney(this);mnRecalc()"></label>
-      <label style="flex:1;min-width:110px">IPCA (%)<input id="mn-ipca" type="number" step="0.01" oninput="mnRecalc()"></label>
-      <label style="flex:1;min-width:150px">Novo valor<input id="mn-novo" type="text" readonly></label>
-    </div>
-    <div id="mn-ipcainfo" style="font-size:11px;color:#8A7A78;margin-top:-4px"></div>
-    <label>E-mail do responsável (destinatário) — digite manualmente<input id="mn-para" type="email" placeholder="e-mail do responsável (fica salvo neste contrato)"></label>
-    <label>Assunto<input id="mn-assunto" type="text"></label>
-    <label>Texto do e-mail — editável <a href="#" onclick="mnMontar();return false" style="margin-left:6px;font-size:11px;font-weight:600">↻ montar com os valores</a>
-      <textarea id="mn-corpo" style="min-height:200px"></textarea></label>
-    <div class="auto-row">✉️ Envia ao <b>responsável</b>; cópia automática para <b>leonardo@</b> e <b>rafael@</b>. <span class="st">não vai ao cliente</span></div>
-  </div>
-  <div class="mf"><button class="btn gh" onclick="document.getElementById('ov2').classList.remove('on')">Fechar</button><button class="btn gh" onclick="mnCopiar()">Copiar texto</button><button class="btn" id="mn-send" onclick="enviarRenovacao()">Enviar por e-mail</button></div>
-</div></div>
-
-<!-- MODAL novo / renovar / editar / encerrar contrato (manual) -->
-<div class="ov" id="ov4"><div class="mdl">
-  <div class="mh"><h3 id="ed-title">Renovar / editar contrato</h3><button class="x" onclick="document.getElementById('ov4').classList.remove('on')">&times;</button></div>
-  <div class="mb">
-    <div style="display:flex;gap:10px;flex-wrap:wrap">
-      <label style="flex:2;min-width:180px">Cliente<input id="ed-cli" type="text" placeholder="Empresa"></label>
-      <label style="flex:1;min-width:120px">Unidade<input id="ed-uni" type="text" placeholder="Cidade/planta"></label>
-    </div>
-    <div style="display:flex;gap:10px;flex-wrap:wrap">
-      <label style="flex:1;min-width:150px">CNPJ<input id="ed-cnpj" type="text"></label>
-      <label style="flex:1;min-width:120px">Responsável<input id="ed-resp" type="text"></label>
-    </div>
-    <label>Escopo / serviço<input id="ed-serv" type="text" placeholder="Ex.: GL, ERGO, FISIO, Adicional..."></label>
-    <div style="display:flex;gap:10px;flex-wrap:wrap">
-      <label style="flex:1;min-width:150px">Vigência — início<input id="ed-vi" type="date"></label>
-      <label style="flex:1;min-width:150px">Vigência — fim<input id="ed-vf" type="date"></label>
-    </div>
-    <div style="display:flex;gap:10px;flex-wrap:wrap">
-      <label style="flex:1;min-width:140px">Valor mensal (R$)<input id="ed-valor" type="text" inputmode="decimal" oninput="maskMoney(this)"></label>
-      <label style="flex:1;min-width:140px">Status do contrato<select id="ed-status"><option>VIGENTE</option><option>ATRASADO</option><option>PRÓX. VENC</option><option>CANCELADO</option></select></label>
-    </div>
-    <label>Situação da renovação<select id="ed-sit"><option>PENDENTE</option><option>RENOVADO</option><option>NÃO RENOVARÁ (ENCERRADO)</option><option>EM NEGOCIAÇÃO</option></select></label>
-    <label>Observação<textarea id="ed-obs" style="min-height:56px" placeholder="Ex.: encerrado a pedido do cliente / renovado 12m / adicional de fisioterapia..."></textarea></label>
-    <div class="auto-row">💾 Salva direto na base viva. <span class="st" id="ed-hint">edição</span></div>
-  </div>
-  <div class="mf"><button class="btn gh" onclick="document.getElementById('ov4').classList.remove('on')">Fechar</button><button class="btn gh" id="ed-dup" onclick="duplicarContrato()">Duplicar p/ novo serviço</button><button class="btn" id="ed-save" onclick="salvarContrato()">Salvar</button></div>
 </div></div>
 
 <!-- MODAL config automacao -->
@@ -1550,8 +1463,6 @@ function renderActive(force){
       de:(F.de||'2024-01-01'),ate:(F.ate||'2026-12-31')}); }catch(e){console.error('painel',e);}
   }else if(ACTIVE==='crm'){
     try{ CRM.render(_kbLeads()); }catch(e){console.error('crm',e);}
-  }else if(ACTIVE==='renov'){ renderRenov();
-  }else if(ACTIVE==='qual'){ renderQual();
   }else if(ACTIVE==='tarefas'){ renderTarefas();
   }else if(ACTIVE==='cadastro'){ renderRecentes(); }
 }
@@ -1614,181 +1525,6 @@ document.addEventListener('keydown', function(e){
     if(g && g.classList.contains('open')) toggleFiltrosGroup(true);
   }
 });
-
-/* ---- RENOVACOES (contratos recorrentes, da base viva /api/contratos) ---- */
-let RNVIEW=[];  /* linhas exibidas (para a acao Renovar por indice) */
-function _daysTo(iso){ if(!iso)return null; const t=new Date(String(iso).slice(0,10)+'T00:00:00'); if(isNaN(t))return null; const hoje=new Date(); hoje.setHours(0,0,0,0); return Math.round((t-hoje)/86400000); }
-function _brdate(iso){ if(!iso)return '—'; const m=String(iso).match(/(\d{4})-(\d{2})-(\d{2})/); return m?(m[3]+'/'+m[2]+'/'+m[1]):iso; }
-function _vigInfo(c){ const d=_daysTo(c.vigFim);
-  if(d===null) return {k:'?',lbl:'—',cor:'#8A7A78',d:null};
-  if(d<0)   return {k:'venc',lbl:'Vencido há '+(-d)+'d',cor:'#B0463F',d:d};
-  if(d<=90) return {k:'90',lbl:'Vence em '+d+'d',cor:'#8A5A2B',d:d};
-  return {k:'vig',lbl:'Vigente ('+d+'d)',cor:'#2E5F62',d:d};
-}
-function renderRenov(){
-  const all=(STORE.contratos||[]);
-  const sel=q('rn-fresp');
-  if(sel && sel.dataset.n!==String(all.length)){ const cur=sel.value; const rs=[...new Set(all.map(c=>c.responsavel).filter(Boolean))].sort();
-    sel.innerHTML='<option value="">Todos</option>'+rs.map(r=>'<option>'+r+'</option>').join(''); sel.value=cur; sel.dataset.n=String(all.length); }
-  const fv=(q('rn-fvig')?q('rn-fvig').value:''), fr=(q('rn-fresp')?q('rn-fresp').value:''), fc=((q('rn-fcli')?q('rn-fcli').value:'')||'').trim().toLowerCase();
-  let rows=all.map(c=>({c,v:_vigInfo(c)}));
-  if(fv) rows=rows.filter(x=>x.v.k===fv);
-  if(fr) rows=rows.filter(x=>x.c.responsavel===fr);
-  if(fc) rows=rows.filter(x=>[x.c.cliente,x.c.servico,x.c.unidade].some(s=>String(s||'').toLowerCase().includes(fc)));
-  rows.sort((a,b)=>((a.v.d==null?1e9:a.v.d)-(b.v.d==null?1e9:b.v.d)));
-  RNVIEW=rows;
-  const venc=all.filter(c=>_vigInfo(c).k==='venc').length, prox=all.filter(c=>_vigInfo(c).k==='90').length;
-  const base=all.reduce((s,c)=>s+(+c.valorPadrao||0),0);
-  q('rn-qtd').textContent=all.length; q('rn-venc').textContent=venc; q('rn-prox').textContent=prox; q('rn-base').textContent=brl(base);
-  const tb=q('rn-body'); tb.innerHTML='';
-  rows.forEach(({c,v},i)=>{
-    const nv=(c.novoValor!=null?c.novoValor:(c.ipcaPct!=null?(+c.valorPadrao||0)*(1+(+c.ipcaPct)/100):null));
-    const encerrado=(/N[ÃA]O RENOVAR/i.test(c.statusRenovacao||'')||(c.status||'')==='CANCELADO');
-    const tr=document.createElement('tr'); if(encerrado)tr.style.opacity='.5';
-    tr.innerHTML='<td><b'+(encerrado?' style="text-decoration:line-through"':'')+'>'+(c.cliente||'—')+'</b></td><td>'+(c.servico||'—')+'</td><td>'+(c.unidade||'—')+'</td><td>'+(c.responsavel||'—')+'</td>'+
-      '<td>'+_brdate(c.vigFim)+'</td>'+
-      '<td><span class="badge" style="background:'+v.cor+'22;color:'+v.cor+';border-color:'+v.cor+'66">'+v.lbl+'</span></td>'+
-      '<td>'+brl(c.valorPadrao)+'</td>'+
-      '<td>'+(c.ipcaPct!=null?(''+c.ipcaPct+'%'):'<span style="color:#8A7A78">—</span>')+'</td>'+
-      '<td class="up">'+(nv!=null?brl(nv):'—')+'</td>'+
-      '<td style="font-size:11px">'+(c.statusRenovacao||'PENDENTE')+'</td>'+
-      '<td style="white-space:nowrap"><button class="btn gh" onclick="renovar('+i+')">✉ Minuta</button> <button class="btn gh" onclick="editarContrato('+i+')">✏ Editar</button> <button class="btn gh" onclick="gerarMinutaPadrao('+i+')">📄 Minuta padrão</button></td>';
-    tb.appendChild(tr);
-  });
-  if(!rows.length)tb.innerHTML='<tr><td colspan="11" class="empty">Nenhum contrato com estes filtros. Se a base estiver vazia, rode a migração em <b>/migrar-contratos.html</b>.</td></tr>';
-}
-let MNC=null;  /* contrato em edicao (minuta ou renovacao manual) */
-let IPCA_OFICIAL=null;  /* cache: {pct,ref} | false */
-async function loadIpcaOficial(){
-  if(IPCA_OFICIAL!==null) return IPCA_OFICIAL;
-  try{ const r=await fetch('/api/ipca'); const j=await r.json();
-    IPCA_OFICIAL=(j&&j.ok&&isFinite(j.pct))?{pct:j.pct,ref:j.referencia||''}:false; }
-  catch(e){ IPCA_OFICIAL=false; }
-  return IPCA_OFICIAL;
-}
-async function renovar(i){ const o=RNVIEW[i]; if(!o)return; MNC=o.c; const c=o.c;
-  moneySet('mn-valor',c.valorPadrao||0);
-  q('mn-ipca').value=(c.ipcaPct!=null?c.ipcaPct:'');
-  q('mn-para').value=c.responsavelEmail||'';
-  q('mn-assunto').value='Renovação de contrato — '+(c.cliente||'')+' ('+(c.servico||'')+')';
-  q('mn-ipcainfo').textContent='Buscando IPCA no IBGE...';
-  mnRecalc(); mnMontar(); q('ov2').classList.add('on');
-  const off=await loadIpcaOficial();
-  if(off){ q('mn-ipca').value=off.pct;
-    q('mn-ipcainfo').innerHTML='IPCA IBGE (acumulado 12 meses'+(off.ref?', ref. '+off.ref:'')+'): <b>'+off.pct+'%</b> — pré-preenchido. Confirme ou digite outro valor.'; }
-  else { q('mn-ipcainfo').textContent='IPCA do IBGE indisponível agora — informe o percentual manualmente.'; }
-  mnRecalc(); mnMontar();
-}
-function mnRecalc(){ const val=moneyNum('mn-valor'), ip=parseFloat(q('mn-ipca').value); const nv=isNaN(ip)?val:val*(1+ip/100);
-  q('mn-novo').value=brl(nv); return nv; }
-function mnMontar(){ if(!MNC)return; const c=MNC; const val=moneyNum('mn-valor'), ip=q('mn-ipca').value; const nv=mnRecalc();
-  q('mn-corpo').value='Prezado(a) '+(c.responsavel||'')+',\n\n'+
-    'Segue proposta de renovação do contrato recorrente abaixo, para sua conferência e envio ao cliente:\n\n'+
-    'Cliente: '+(c.cliente||'')+'\nServiço: '+(c.servico||'')+'\nUnidade: '+(c.unidade||'')+'\n'+
-    'Vigência atual até: '+_brdate(c.vigFim)+'\n\n'+
-    'Valor atual: '+brl(val)+'\n'+
-    'Reajuste IPCA'+(ip!==''?(' ('+ip+'%)'):' (a definir)')+'\n'+
-    'Novo valor proposto: '+brl(nv)+'\n\n'+
-    'Prazo de pagamento (DLL): '+(c.dll!=null?c.dll+' dias':'—')+'\n\n'+
-    'Em caso de aprovação, seguimos com a minuta de aditamento.\n\nAtenciosamente,\nEquipe Comercial · ElevaLife';
-}
-function mnCopiar(){ const t=q('mn-corpo'); t.select(); try{document.execCommand('copy');toast('Texto copiado ✓');}catch(e){} }
-async function enviarRenovacao(){
-  if(!MNC)return; const para=q('mn-para').value.trim();
-  if(!para||para.indexOf('@')<0){ alert('Informe um e-mail válido do responsável.'); return; }
-  if(!(await sigeConfirm('Enviar a minuta por e-mail para '+para+'\ncom cópia para leonardo@ e rafael@elevalife.com.br?'))) return;
-  const btn=q('mn-send'); btn.disabled=true; const old=btn.textContent; btn.textContent='Enviando...';
-  try{
-    const r=await fetch('/api/enviar-renovacao',{method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({para:para,assunto:q('mn-assunto').value,corpo:q('mn-corpo').value})});
-    const j=await r.json();
-    if(r.ok&&j.ok){ toast('E-mail enviado ✓');
-      const nv=mnRecalc(), ip=parseFloat(q('mn-ipca').value);
-      const fields={statusRenovacao:'ENVIADA AO RESPONSÁVEL',novoValor:Math.round(nv*100)/100,responsavelEmail:para};
-      if(!isNaN(ip))fields.ipcaPct=ip;
-      try{ await fetch('/api/contratos',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:MNC.__id,fields:fields})});
-        Object.assign(MNC,fields); DATA_VER++; }catch(e){}
-      q('ov2').classList.remove('on'); renderRenov();
-    } else { alert('Falha ao enviar: '+((j&&j.error)||('HTTP '+r.status))); }
-  }catch(e){ alert('Falha de rede: '+e.message); }
-  btn.disabled=false; btn.textContent=old;
-}
-
-/* ---- CONTRATO: criar / editar / renovar / encerrar (manual) ---- */
-let EDMODE='edit';  /* 'edit' = PATCH no contrato atual | 'new' = POST novo contrato */
-function _edFill(c){
-  q('ed-cli').value=c.cliente||''; q('ed-uni').value=c.unidade||''; q('ed-cnpj').value=c.cnpj||''; q('ed-resp').value=c.responsavel||'';
-  q('ed-serv').value=c.servico||''; q('ed-vi').value=String(c.vigInicio||'').slice(0,10); q('ed-vf').value=String(c.vigFim||'').slice(0,10);
-  q('ed-valor').value=(c.valorPadrao!=null&&c.valorPadrao!==''?moneyFmt(c.valorPadrao):''); q('ed-status').value=c.status||'VIGENTE';
-  q('ed-sit').value=c.statusRenovacao||'PENDENTE'; q('ed-obs').value=c.obsRenovacao||'';
-}
-function editarContrato(i){ const o=RNVIEW[i]; if(!o)return; MNC=o.c; EDMODE='edit'; _edFill(o.c);
-  q('ed-title').textContent='Renovar / editar / encerrar contrato'; q('ed-hint').textContent='edição'; q('ed-dup').style.display=''; q('ov4').classList.add('on'); }
-function novoContrato(base){ MNC=null; EDMODE='new';
-  _edFill(base||{status:'VIGENTE',statusRenovacao:'PENDENTE'});
-  q('ed-title').textContent='Novo contrato'; q('ed-hint').textContent='novo'; q('ed-dup').style.display='none'; q('ov4').classList.add('on'); }
-/* duplica os dados atuais do formulário para um NOVO contrato (útil p/ separar serviços do mesmo cliente) */
-function duplicarContrato(){ const base={cliente:q('ed-cli').value,unidade:q('ed-uni').value,cnpj:q('ed-cnpj').value,responsavel:q('ed-resp').value,
-  servico:'',vigInicio:q('ed-vi').value,vigFim:q('ed-vf').value,valorPadrao:'',status:'VIGENTE',statusRenovacao:'PENDENTE',obsRenovacao:''};
-  novoContrato(base); }
-async function salvarContrato(){
-  const fields={
-    cliente:q('ed-cli').value.trim(), unidade:q('ed-uni').value.trim(), cnpj:q('ed-cnpj').value.trim(), responsavel:q('ed-resp').value.trim(),
-    servico:q('ed-serv').value.trim(), vigInicio:q('ed-vi').value||'', vigFim:q('ed-vf').value||'',
-    valorPadrao:moneyNum('ed-valor'), status:q('ed-status').value,
-    statusRenovacao:q('ed-sit').value, obsRenovacao:q('ed-obs').value.trim()
-  };
-  if(!fields.cliente){ alert('Informe o cliente.'); return; }
-  const btn=q('ed-save'); btn.disabled=true; const old=btn.textContent; btn.textContent='Salvando...';
-  try{
-    let r,j;
-    if(EDMODE==='new'){
-      r=await fetch('/api/contratos',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(fields)});
-      j=await r.json();
-      if(r.ok&&j.ok){ const it=j.item||Object.assign({__id:j.id},fields); (STORE.contratos=STORE.contratos||[]).push(it); }
-    } else {
-      if(!MNC)return;
-      r=await fetch('/api/contratos',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:MNC.__id,fields:fields})});
-      j=await r.json();
-      if(r.ok&&j.ok){ Object.assign(MNC,fields); }
-    }
-    if(r.ok&&j.ok){ DATA_VER++; toast(EDMODE==='new'?'Contrato criado ✓':'Contrato atualizado ✓'); q('ov4').classList.remove('on'); renderRenov();
-      try{ if(window.Minuta){ var _cRen=(EDMODE==='new'?STORE.contratos[STORE.contratos.length-1]:MNC); Minuta.aoSalvarSituacao(fields.statusRenovacao, _cRen); } }catch(e){} }
-    else alert('Falha ao salvar: '+((j&&j.error)||('HTTP '+r.status)));
-  }catch(e){ alert('Falha de rede: '+e.message); }
-  btn.disabled=false; btn.textContent=old;
-}
-
-/* ---- QUALIFICACAO (score dos leads vivos, do STORE) ---- */
-function scoreLead(l){let s=0;const st=l.status;
-  s+=({A:40,B:25,C:10})[l.icp]||0;
-  if(l.prop==='SIM')s+=25;
-  if(l.valor>50000)s+=20;else if(l.valor>20000)s+=12;else if(l.valor>0)s+=6;
-  if(st==='EM NEGOCIAÇÃO')s+=15;else if(st==='OPORTUNIDADE')s+=10;else if(st==='LEAD')s+=5;
-  if(l.tc==='ATUAL')s+=8;
-  if(l.dt){const d=(Date.now()-new Date(l.dt).getTime())/86400000;if(d<=60)s+=10;else if(d<=120)s+=5;}
-  return Math.min(100,Math.round(s));}
-function classify(s){return s>=70?['Quente','\U0001f525','#B23A48']:s>=45?['Morno','\U0001f7e0','#C9822B']:['Frio','❄️','#8A7A78'];}
-function renderQual(){
-  const open=filteredLeads.filter(l=>['LEAD','OPORTUNIDADE','EM NEGOCIAÇÃO'].includes(l.status));
-  QRANK=open.map(l=>({l,s:scoreLead(l)})).sort((a,b)=>b.s-a.s);
-  const quentes=QRANK.filter(x=>x.s>=70).length, mornos=QRANK.filter(x=>x.s>=45&&x.s<70).length;
-  const val=QRANK.filter(x=>x.s>=45).reduce((a,x)=>a+(x.l.valor||0),0);
-  q('q-abertos').textContent=open.length; q('q-quentes').textContent=quentes; q('q-mornos').textContent=mornos; q('q-valor').textContent=brl(val);
-  const tb=q('q-body'); tb.innerHTML='';
-  QRANK.slice(0,150).forEach(({l,s},idx)=>{const[lbl,emo,cor]=classify(s);const tr=document.createElement('tr');
-    tr.innerHTML='<td><span style="font-weight:800;color:'+cor+'">'+emo+' '+s+'</span><br><span style="font-size:10px;color:var(--mut)">'+lbl+'</span></td>'+
-      '<td><b>'+(l.nome||l.cliente||'—')+'</b>'+(l.cliente&&l.nome?'<br><span style="font-size:11px;color:var(--mut)">'+l.cliente+'</span>':'')+'</td>'+
-      '<td>'+(l.icp||'–')+'</td><td>'+(l.serv&&l.serv!=='NA'?l.serv:'–')+'</td><td>'+(l.cons||'–')+'</td>'+
-      '<td>'+(l.status||'—')+'</td><td>'+brl(l.valor)+'</td>'+
-      '<td><button class="btn gh" onclick="acSync('+idx+')">Sincronizar</button></td>';
-    tb.appendChild(tr);});
-  if(!QRANK.length)tb.innerHTML='<tr><td colspan="8" class="empty">Nenhum lead em aberto com os filtros atuais.</td></tr>';
-}
-function acSync(idx){const o=QRANK[idx]; if(!o)return; const l=o.l, s=o.s, lbl=classify(s)[0];
-  const facts=[{title:'Lead',value:l.nome||l.cliente},{title:'Score',value:s+' ('+lbl+')'},{title:'ICP',value:l.icp||'—'},{title:'Consultor',value:l.cons||'—'},{title:'Valor',value:brl(l.valor)}];
-  postCard('\U0001f3af Lead qualificado → ActiveCampaign',facts,'Enviar ao AC para nutrição/qualificação automática.').then(ok=>{
-    alert(window.getTeamsWebhook()?(ok?'Lead registrado no canal. Push ao ActiveCampaign ocorre quando a conexão AC estiver ativa.':'Falha ao notificar — revise ⚙ Automação.'):'Conecte a automação em ⚙ Automação. O envio ao ActiveCampaign entra quando a conexão AC estiver ativa.');});}
 
 /* ---- TAREFAS (unificadas, lidas do STORE via tarefasJson) ---- */
 function _parseTasks(l){ try{ return (l&&l.tarefasJson)?(JSON.parse(l.tarefasJson)||[]):[]; }catch(e){ return []; } }
@@ -2641,15 +2377,15 @@ function bindNav(){
   document.querySelectorAll('.nav button[data-v]').forEach(b=>b.onclick=()=>{
     document.querySelectorAll('.nav button[data-v]').forEach(x=>x.classList.remove('on'));b.classList.add('on');
     const v=b.dataset.v; ACTIVE=v;
-    ['painel','crm','renov','qual','tarefas','cadastro',...NOVAS_VIEWS].forEach(x=>{const s=q('view-'+x);if(s)s.hidden=(x!==v);});
+    ['painel','crm','tarefas','cadastro',...NOVAS_VIEWS].forEach(x=>{const s=q('view-'+x);if(s)s.hidden=(x!==v);});
     if(v==='campanhas'){ mountCampanhas(); }
     if(v==='okr'){ mountOkr(); }
     if(v==='propostas'){ mountPropostas(); setTimeout(function(){ if(window.PropostasModule) window.PropostasModule.refit(); },60); }
-    q('vtitle').textContent={painel:'Painel KPI',crm:'CRM · Kanban',renov:'Renovações',qual:'Qualificação',tarefas:'Tarefas',cadastro:'Cadastro',...NOVOS_TITULOS}[v];
-    q('fltbar').hidden=(v==='cadastro'||v==='renov'||NOVAS_VIEWS.includes(v));
+    q('vtitle').textContent={painel:'Painel KPI',crm:'CRM · Kanban',tarefas:'Tarefas',cadastro:'Cadastro',...NOVOS_TITULOS}[v];
+    q('fltbar').hidden=(v==='cadastro'||NOVAS_VIEWS.includes(v));
     var filtrosGrp=q('navgroup-filtros');
     if(filtrosGrp){
-      filtrosGrp.hidden=(v==='cadastro'||v==='renov'||NOVAS_VIEWS.includes(v));
+      filtrosGrp.hidden=(v==='cadastro'||NOVAS_VIEWS.includes(v));
       if(filtrosGrp.classList.contains('open')) toggleFiltrosGroup(true);
     }
     /* 12/09/2026 -- Léo: no CRM a faixa branca (#apptop, "CRM · Kanban" + "● ao vivo") só repetia
@@ -2688,7 +2424,6 @@ function bindFilters(){
   };
   q('cfg-btn').onclick=()=>{q('cfg-url').value=(localStorage.getItem(TEAMS_LS)||'');q('cfg-flow').value=(localStorage.getItem(FLOW_LS)||'');q('cfg-cal').value=(localStorage.getItem(CAL_LS)||'');q('cfg-trig-venda').checked=(window.trigNovaVenda?window.trigNovaVenda():true);q('cfg-nut-on').checked=(window.getNutOn?window.getNutOn():true);q('cfg-nut-to').value=(window.getNutTo?window.getNutTo():'');q('cfg-modo-teste').checked=(window.getModoTeste?window.getModoTeste():false);q('ov3').classList.add('on');};
   q('btn-reload').onclick=()=>reloadData();
-  q('ov2').addEventListener('click',e=>{if(e.target.id==='ov2')q('ov2').classList.remove('on');});
   q('ov3').addEventListener('click',e=>{if(e.target.id==='ov3')q('ov3').classList.remove('on');});
 }
 function setChipsOn(which){
