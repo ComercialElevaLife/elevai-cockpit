@@ -21,7 +21,7 @@ module.exports = async function (context, req) {
       fonte: (String(b.fonte || '').trim() || 'Evento'),
       campanha: String(b.campanha || '').trim(),
       icp: (String(b.icp || '').trim() || 'NA'),
-      cons: String(b.cons || '').trim(),
+      cons: (function () { var _m = { RAFAEL: 'RP', 'JOÃO': 'JB', JOAO: 'JB', LEONARDO: 'LS' }; var _c = String(b.cons || '').trim().toUpperCase(); _c = _m[_c] || _c; return ['LS', 'JB', 'CG', 'RP', 'AB', 'DH', 'DC', 'GO', 'WL', 'CM'].indexOf(_c) >= 0 ? _c : ''; })(),
       serv: String(b.serv || '').trim(),
       prop: 'NÃO', valor: 0, tipo: 'N/A', tc: 'NOVO', status: 'NÃO ENVIADA',
       telefone: String(b.telefone || '').trim(),

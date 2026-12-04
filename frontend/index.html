@@ -665,7 +665,7 @@ td .up{color:var(--ok);font-weight:700}
         <label style="display:flex;flex-direction:column;gap:4px;grid-column:1/3">Contato<select id="op-contato" style="padding:8px;border:1px solid #C99AA0;border-radius:8px"><option value="">—</option></select></label>
         <div id="op-con-quick" style="grid-column:1/3;margin-top:-6px"></div>
         <label style="display:flex;flex-direction:column;gap:4px">Origem<select id="op-origem" style="padding:8px;border:1px solid #C99AA0;border-radius:8px"><option>NÃO SÓCIOS</option><option>SÓCIOS</option></select></label>
-        <label style="display:flex;flex-direction:column;gap:4px">Consultor<input id="op-cons" list="op-dl-cons" style="padding:8px;border:1px solid #C99AA0;border-radius:8px"></label>
+        <label style="display:flex;flex-direction:column;gap:4px">Consultor<select id="op-cons" style="padding:8px;border:1px solid #C99AA0;border-radius:8px"><option value="">(escolher)</option><option value="LS">LS - Leonardo Scaccabarozzi</option><option value="JB">JB - Joao Barbosa</option><option value="CG">CG - Cristiano Goulart</option><option value="RP">RP - Rafael Piacenti</option><option value="AB">AB - Alexandre Berloffa</option><option value="DH">DH - Dhanilo Cruz</option><option value="DC">DC - Daniele Cunha</option><option value="GO">GO - Geovane Oliveira</option><option value="WL">WL - William Lima</option><option value="CM">CM - Clara Monteiro</option></select></label>
         <!-- 21/08/2026 — múltiplos serviços na mesma oportunidade (Fase C, recomendado ao Léo):
              cada linha vira UMA oportunidade separada no Kanban ao salvar (mesma empresa/contato/
              consultor/origem/fonte/campanha/icp/unidade/data), com o mesmo grupoNegociacaoId pra
@@ -901,7 +901,7 @@ td .up{color:var(--ok);font-weight:700}
           <label style="display:flex;flex-direction:column;gap:4px">Contato — telefone<input id="cad-telefone" type="text" placeholder="(11) 90000-0000" style="padding:8px;border:1px solid #EADDE0;border-radius:8px"></label>
           <label style="display:flex;flex-direction:column;gap:4px">Contato — e-mail<input id="cad-email" type="email" placeholder="contato@empresa.com" style="padding:8px;border:1px solid #EADDE0;border-radius:8px"></label>
           <label style="display:flex;flex-direction:column;gap:4px">Serviço<input id="cad-serv" type="text" placeholder="Ex.: ERGO, QM, GL" list="dl-serv" style="padding:8px;border:1px solid #EADDE0;border-radius:8px"></label>
-          <label style="display:flex;flex-direction:column;gap:4px">Consultor<input id="cad-cons" type="text" placeholder="Ex.: JB" list="dl-cons" style="padding:8px;border:1px solid #EADDE0;border-radius:8px"></label>
+          <label style="display:flex;flex-direction:column;gap:4px">Consultor<select id="cad-cons" style="padding:8px;border:1px solid #EADDE0;border-radius:8px"><option value="">(escolher)</option><option value="LS">LS - Leonardo Scaccabarozzi</option><option value="JB">JB - Joao Barbosa</option><option value="CG">CG - Cristiano Goulart</option><option value="RP">RP - Rafael Piacenti</option><option value="AB">AB - Alexandre Berloffa</option><option value="DH">DH - Dhanilo Cruz</option><option value="DC">DC - Daniele Cunha</option><option value="GO">GO - Geovane Oliveira</option><option value="WL">WL - William Lima</option><option value="CM">CM - Clara Monteiro</option></select></label>
           <label style="display:flex;flex-direction:column;gap:4px">Origem<select id="cad-origem" style="padding:8px;border:1px solid #EADDE0;border-radius:8px"><option>NÃO SÓCIOS</option><option>SÓCIOS</option></select></label>
           <label style="display:flex;flex-direction:column;gap:4px">Tipo<select id="cad-tipo" required onchange="elevaiRecToggle()" style="padding:8px;border:1px solid #EADDE0;border-radius:8px"><option value="" disabled selected hidden>Selecione (P ou R)…</option><option>P</option><option>R</option></select></label>
           <label style="display:flex;flex-direction:column;gap:4px"><span id="cad-valor-lab">Valor (R$)</span><input id="cad-valor" type="text" inputmode="decimal" placeholder="0,00" oninput="maskMoney(this)" style="padding:8px;border:1px solid #EADDE0;border-radius:8px"></label>
@@ -2539,7 +2539,7 @@ function editLead(id){
   try{ _cadPreencheEmpresa(it.cliente); }catch(e){}
   fillContatoSelectCad(it.cliente, it.nome);
   set('cad-unidade',it.unidade); set('cad-fonte',it.fonte); set('cad-campanha',it.campanha);
-  set('cad-icp',it.icp); set('cad-cons',it.cons); set('cad-serv',it.serv);
+  set('cad-icp',it.icp); (function(){var _e=document.getElementById('cad-cons'); if(_e){Array.prototype.slice.call(_e.querySelectorAll('option[data-legado]')).forEach(function(o){o.remove();}); var _v=it.cons||''; if(_v&&!_e.querySelector('option[value="'+_v+'"]')){var _o=document.createElement('option'); _o.value=_v; _o.textContent=_v+' (antigo - trocar por sigla)'; _o.setAttribute('data-legado','1'); _e.appendChild(_o);} _e.value=_v;}})(); set('cad-serv',it.serv);
   set('cad-prop',it.prop);
   try{ elevaiPropTgl(); }catch(e){}
   if(it.prop==='SIM') set('cad-envio',it.envio);

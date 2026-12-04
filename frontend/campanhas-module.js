@@ -433,7 +433,7 @@ var html = '<div class="cmp">' +
       '<select data-f="qual"><option value="">Todas as qualificações</option>' + QUALS.map(function (q) { return '<option value="' + q[0] + '"' + (S.f.qual === q[0] ? ' selected' : '') + '>' + q[1] + '</option>'; }).join('') + '</select>' +
       '<select data-f="ord"><option value="">Ordenar: nota (maior primeiro)</option>' + ORDS.map(function (o) { return '<option value="' + o[0] + '"' + (S.f.ord === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select>' +
       '<select data-f="acao"><option value="">Todas as ações</option><option value="hoje"' + (S.f.acao === 'hoje' ? ' selected' : '') + '>Vencidas ou para hoje</option><option value="sem"' + (S.f.acao === 'sem' ? ' selected' : '') + '>Nos próximos 7 dias</option></select>' +
-      '<label style="font-size:12px;color:#8A7A78">Consultor ao promover <input data-cons value="' + esc(S.cons || 'Léo') + '" style="width:90px"></label></div>' : '') + (S.sec === 'inativos' || S.sec === 'lixeira' ? secaoHtml() : S.vis === 'kanban' ? kanbanHtml(vis) : '<div class="cmp-card"><table>' + cab() + (vis.length ? vis.map(function (x) {
+      '<label style="font-size:12px;color:#8A7A78">Consultor ao promover <select data-cons style="width:90px">' + ['LS', 'JB', 'CG', 'RP', 'AB', 'DH', 'DC', 'GO', 'WL', 'CM'].map(function (s) { return '<option' + ((S.cons || (EU === 'Rafael' ? 'RP' : 'LS')) === s ? ' selected' : '') + '>' + s + '</option>'; }).join('') + '</select></label></div>' : '') + (S.sec === 'inativos' || S.sec === 'lixeira' ? secaoHtml() : S.vis === 'kanban' ? kanbanHtml(vis) : '<div class="cmp-card"><table>' + cab() + (vis.length ? vis.map(function (x) {
         var it = x.it, c = x.c, id = esc(it.__id);
         return '<tr><td><b class="cmp-lk" data-ed="' + id + '" title="Abrir edição">' + esc((it.nome || '') + ' ' + (it.sobrenome || '')) + '</b><small>' + esc(it.cargo || '') + '</small>' + (it.linkedinUrl ? '<small><a href="' + esc(it.linkedinUrl) + '" target="_blank" rel="noopener">perfil no LinkedIn</a></small>' : '') + '</td>' +
           '<td>' + esc(it.empresaNome || '') + (c.qual === 'TARGET' ? ' <span class="cmp-tag t">TARGET</span>' : c.qual === 'ICP A' ? ' <span class="cmp-tag ok">ICP A</span>' : ' <span class="cmp-tag bad">' + (c.qual === 'FORA' ? 'FORA DO CRITÉRIO' : 'SEM EMPRESA') + '</span>') + (c.emp ? '' : ' <span class="cmp-tag warn">sem cadastro</span>') +
@@ -979,7 +979,7 @@ var cons = h.querySelector('[data-cons]'); if (cons) cons.addEventListener('inpu
   async function promover(id, auto) {
     var it = S.itens.find(function (x) { return String(x.__id) === String(id); }); if (!it) return;
     var c = calc(it); if (!c.ok) { S.msg = c.razao; render(); return; }
-    var cons = (S.cons || 'Léo').trim();
+    var cons = (S.cons || (EU === 'Rafael' ? 'RP' : 'LS')).trim();
     var txt = 'Promover ' + (it.nome || '') + ' ' + (it.sobrenome || '') + ' (' + (it.empresaNome || '') + ') ao Kanban como LEAD?\n\nNota ' + c.total + ' (fit ' + c.fit + ' + engajamento ' + c.eng + '): ' + c.motivo + '.\nConsultor: ' + cons + '. Fonte: LinkedIn.' + (c.aviso ? '\n\nAtenção: ' + c.aviso : '');
     if (!auto && !window.confirm(txt)) return;
     var emp = c.emp, d = hoje(), dd = new Date(d + 'T00:00:00'), por = (window.__heu || window.__meEmail || '');

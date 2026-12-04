@@ -49,8 +49,8 @@ function montarHtml(corpo, sig) {
 function addr(a){ return { emailAddress: { address: String(a).trim() } }; }
 function lista(v){ return String(Array.isArray(v) ? v.join(',') : (v || '')).split(/[;,\s]+/).map(s => s.trim()).filter(s => s.indexOf('@') > 0); }
 function hojeISO(){ return new Date().toISOString().slice(0, 10); }
-const CONS_POR_EMAIL = { 'leonardo@elevalife.com.br': 'LS', 'joao@elevalife.com.br': 'JB', 'rafael@elevalife.com.br': 'RP', 'clara@elevalife.com.br': 'MKT', 'contato@elevalife.com.br': 'COM' };
-function consDoUsuario(user, informado){ return CONS_POR_EMAIL[String(user || '').toLowerCase()] || (['LS','JB','RP','MKT','COM','OPER'].includes(String(informado || '')) ? informado : nomeDoEmail(user)); }
+const CONS_POR_EMAIL = { 'leonardo@elevalife.com.br': 'LS', 'joao@elevalife.com.br': 'JB', 'rafael@elevalife.com.br': 'RP', 'clara@elevalife.com.br': 'CM' };
+function consDoUsuario(user, informado){ return CONS_POR_EMAIL[String(user || '').toLowerCase()] || (['LS','JB','CG','RP','AB','DH','DC','GO','WL','CM','MKT','COM','OPER'].includes(String(informado || '')) ? informado : ''); }
 function nomeDoEmail(e){ const p = String(e || '').split('@')[0].split('.')[0]; return p ? p.charAt(0).toUpperCase() + p.slice(1) : ''; }
 
 // ---- Agradecimento padrão (entra sozinho se o texto do e-mail foi editado sem ele) ----
