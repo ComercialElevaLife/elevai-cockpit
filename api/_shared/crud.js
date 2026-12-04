@@ -77,6 +77,9 @@ function makeHandler(kind) {
         // no frontend (elevaiCad/_criarOportunidadeDeEmpresa/opSalvar) -- um lugar só, sem risco
         // de esquecer algum.
         if (kind === 'leads' && !rec.origemFunil) rec.origemFunil = 'NOVO';
+    // 04/12/2026 -- Léo: duas contas de LinkedIn (Léo e Rafael). Contato de Campanhas só entra se disser de qual conta veio
+    // (contaLinkedin); sem isso os indicadores das contas se misturariam. A tela e a importação já enviam o campo.
+    if (kind === 'campanhas' && !String(rec.contaLinkedin || '').trim()) { context.res = json(400, { ok: false, erro: "Informe contaLinkedin ('Léo' ou 'Rafael') para criar contato em Campanhas." }); return; }
         const created = await g.addItem(listId, toFields(kind, rec));
         delete _getCache[kind];
         // 05/11/2026 -- Histórico (regra fixa): toda criação é registrada com o autor real. Falha aqui não desfaz a criação,
