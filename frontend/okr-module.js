@@ -1,0 +1,487 @@
+/* okr-module.js — módulo OKR do SIGE-novasreceitas (04/12/2026, Léo)
+   Painel operacional/gerencial dos OKRs (Novas Receitas, Produtos e demais áreas): status e % de cada iniciativa, KRs, indicadores
+   ligados ao SIGE (vendas, propostas, conversão, mix, ticket), alertas de gestão e fechamento por ciclo.
+   Dados: lista própria /api/okr (OKR_Comercial). Quem edita: diretoria (Léo, Rafael, João) tudo; responsável (e-mail em donoEmails)
+   só status, %, valor atual, evidência e observação da própria iniciativa — a trava real está na API.
+   Carregado sob demanda pelo index.html (mesmo padrão do módulo Campanhas). */
+(function () {
+  'use strict';
+
+  var STATUS = ['Concluído', 'Em andamento', 'Não iniciado', 'Bloqueado', 'A definir'];
+  var COR = { 'Concluído': '#2E7D5B', 'Em andamento': '#C9822B', 'Não iniciado': '#B23A48', 'Bloqueado': '#5E2A30', 'A definir': '#8A7A78' };
+  var BG = { 'Concluído': '#E3F1EA', 'Em andamento': '#F8EAD5', 'Não iniciado': '#F5DEE1', 'Bloqueado': '#EBD9DB', 'A definir': '#EEE9E6' };
+  var DIRETORIA = ['leonardo@elevalife.com.br', 'rafael@elevalife.com.br', 'joao@elevalife.com.br'];
+  var FONTES = [['', 'Digitado à mão'], ['vendas', 'SIGE: vendas fechadas no ano (R$)'], ['propostas', 'SIGE: propostas enviadas no ano (R$)'], ['conversao', 'SIGE: conversão proposta→venda (valor, %)'], ['mix', 'SIGE: % de upsell/cross-sell no vendido'], ['ticket', 'SIGE: ticket médio das vendas (R$)']];
+  var DIAS_SEM_ATUALIZAR = 30;
+  var S = { itens: [], host: null, aba: 'painel', ciclo: '', area: '', resp: '', q: '', msg: '', edit: null, fecho: '', ocupado: false };
+
+  /* ---------- utilidades ---------- */
+  function esc(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+  function norm(s) { return String(s == null ? '' : s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim(); }
+  function num(v) { if (v === null || v === undefined || v === '') return null; var n = Number(String(v).replace(',', '.')); return isFinite(n) ? n : null; }
+  function pad(n) { return (n < 10 ? '0' : '') + n; }
+  function hojeISO() { var d = new Date(); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
+  function brl(v) { v = Number(v) || 0; if (Math.abs(v) >= 1e6) return 'R$ ' + (v / 1e6).toFixed(2).replace('.', ',') + ' mi'; if (Math.abs(v) >= 1e3) return 'R$ ' + (v / 1e3).toFixed(1).replace('.', ',') + ' mil'; return 'R$ ' + Math.round(v).toLocaleString('pt-BR'); }
+  function pct(v) { return (Math.round(v * 10) / 10).toString().replace('.', ',') + '%'; }
+  function eu() { return String(window.__meEmail || '').toLowerCase(); }
+  function diretoria() { return DIRETORIA.indexOf(eu()) > -1; }
+  function ehDono(it) { return String(it.donoEmails || '').toLowerCase().split(/[,;\s]+/).filter(Boolean).indexOf(eu()) > -1; }
+  function podeEditar(it) { return diretoria() || ehDono(it); }
+  function cicloRotulo(c) { var m = /^(\d{4})-([12])S$/.exec(c || ''); return m ? (m[2] + 'º semestre ' + m[1]) : (c || 'sem ciclo'); }
+  function diasDesde(iso) { if (!iso) return null; var t = Date.parse(iso); return isFinite(t) ? Math.floor((Date.now() - t) / 86400000) : null; }
+
+  async function api(url, opt) {
+    var r = await fetch(url, Object.assign({ cache: 'no-store' }, opt || {}));
+    var j = await r.json().catch(function () { return {}; });
+    if (!r.ok || j.ok === false) { var e = new Error(j.error || ('HTTP ' + r.status)); e.status = r.status; throw e; }
+    return j;
+  }
+  function jpost(url, method, body) { return api(url, { method: method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); }
+
+  /* ---------- dados ---------- */
+  async function carregar() {
+    var j = await api('/api/okr');
+    S.itens = (j.items || []).map(function (i) { i.pct = num(i.pct); i.meta = num(i.meta); i.atual = num(i.atual); i.ordem = num(i.ordem) || 0; return i; });
+    var ciclos = ciclosDisponiveis();
+    if (!S.ciclo || ciclos.indexOf(S.ciclo) < 0) S.ciclo = ciclos[0] || '2026-2S';
+  }
+  function ciclosDisponiveis() {
+    var m = {}; S.itens.forEach(function (i) { if (i.ciclo) m[i.ciclo] = 1; });
+    return Object.keys(m).sort().reverse();
+  }
+  function areasDisponiveis() {
+    var m = {}; S.itens.forEach(function (i) { if (i.ciclo === S.ciclo && i.area && i.tipo !== 'FECHAMENTO') m[i.area] = 1; });
+    return Object.keys(m).sort();
+  }
+  function doCiclo(tipo) {
+    return S.itens.filter(function (i) { return i.tipo === tipo && i.ciclo === S.ciclo && (!S.area || i.area === S.area); })
+      .sort(function (a, b) { return (a.ordem || 0) - (b.ordem || 0); });
+  }
+  function iniciativas() {
+    var q = norm(S.q);
+    return doCiclo('INICIATIVA').filter(function (i) {
+      if (S.resp && norm(i.responsavel).indexOf(norm(S.resp)) < 0) return false;
+      if (q && norm([i.titulo, i.krTexto, i.responsavel, i.obs, i.evidencia].join(' ')).indexOf(q) < 0) return false;
+      return true;
+    });
+  }
+
+  /* ---------- números do SIGE (ao vivo, mesmas regras do Painel KPI) ---------- */
+  function sigeNums(ano) {
+    var st = (typeof STORE !== 'undefined') ? STORE : null;
+    if (!st || !st.leads) return null;
+    var vv = function (l) { return (l.valorFechamento != null && l.valorFechamento !== '' ? (+l.valorFechamento || 0) : (+l.valor || 0)); };
+    var ini = ano + '-01-01', fim = ano + '-12-31';
+    var vend = st.leads.filter(function (l) {
+      if (l.status !== 'VENDIDA' || l.inativo === 'SIM') return false;
+      var d = (typeof _saleDtReal === 'function') ? _saleDtReal(l) : ''; if (!d) return false;
+      return d >= ini && d <= fim;
+    });
+    var props = st.leads.filter(function (l) {
+      if (l.prop !== 'SIM' || l.inativo === 'SIM') return false;
+      var d = (l.envio ? String(l.envio).slice(0, 10) : l.dt) || l.dt; if (!d) return false;
+      return String(d).slice(0, 10) >= ini && String(d).slice(0, 10) <= fim;
+    });
+    var vVal = vend.reduce(function (s, l) { return s + vv(l); }, 0);
+    var pVal = props.reduce(function (s, l) { return s + (+l.valor || 0); }, 0);
+    var up = 0;
+    vend.forEach(function (l) { var k = ''; try { k = (typeof _funilDe === 'function') ? _funilDe(l) : ''; } catch (e) { } if (k && k !== 'NOVAS') up += vv(l); });
+    return { vendas: vVal, propostas: pVal, conversao: pVal ? (vVal / pVal) * 100 : 0, mix: vVal ? (up / vVal) * 100 : 0, ticket: vend.length ? vVal / vend.length : 0, nVendas: vend.length, nProps: props.length };
+  }
+  function valorIndicador(it) {
+    if (it.fonteAuto) {
+      var ano = Number(String(it.ciclo || '').slice(0, 4)) || new Date().getFullYear();
+      var n = sigeNums(ano);
+      if (n && n[it.fonteAuto] !== undefined) return { v: n[it.fonteAuto], auto: true };
+      return { v: null, auto: true };
+    }
+    return { v: it.atual, auto: false };
+  }
+  function fmtInd(v, un) { if (v === null || v === undefined) return '—'; if (un === 'R$') return brl(v); if (un === '%') return pct(v); return String(Math.round(v * 10) / 10).replace('.', ','); }
+  /* ritmo esperado: fração do ano decorrida (só vale para indicadores acumulados no ano: vendas e propostas) */
+  function fracAno(ciclo) {
+    var ano = Number(String(ciclo || '').slice(0, 4)); var hoje = new Date();
+    if (!ano || hoje.getFullYear() > ano) return 1; if (hoje.getFullYear() < ano) return 0;
+    var ini = new Date(ano, 0, 1), fim = new Date(ano + 1, 0, 1);
+    return (hoje - ini) / (fim - ini);
+  }
+  function situacaoInd(it, v) {
+    if (v === null || it.meta == null || !it.meta) return { cls: 'mut', txt: 'sem meta' };
+    var acum = it.fonteAuto === 'vendas' || it.fonteAuto === 'propostas';
+    var alvo = acum ? it.meta * fracAno(it.ciclo) : it.meta;
+    var ok = it.fonteAuto === 'mix' ? true : v >= alvo * 0.95;
+    if (it.fonteAuto === 'mix') ok = v >= it.meta * 0.9;
+    return ok ? { cls: 'ok', txt: acum ? 'no ritmo' : 'na meta' } : { cls: 'bad', txt: acum ? 'abaixo do ritmo' : 'abaixo da meta' };
+  }
+
+  /* ---------- resumo e alertas ---------- */
+  function resumo(lista) {
+    var r = { n: lista.length, por: {}, soma: 0, comPct: 0 };
+    STATUS.forEach(function (s) { r.por[s] = 0; });
+    lista.forEach(function (i) {
+      r.por[STATUS.indexOf(i.status) > -1 ? i.status : 'A definir']++;
+      var p = i.pct; if (p == null && i.status === 'Concluído') p = 100;
+      if (p != null) { r.soma += p; r.comPct++; }
+    });
+    r.media = r.comPct ? r.soma / r.comPct : 0;
+    return r;
+  }
+  function alertas() {
+    var out = [], hoje = hojeISO();
+    doCiclo('INICIATIVA').forEach(function (i) {
+      var aberto = i.status !== 'Concluído';
+      if (aberto && !String(i.responsavel || '').trim()) out.push({ id: i.__id, n: 2, t: 'Sem responsável', d: i.titulo });
+      if (i.status === 'Bloqueado') out.push({ id: i.__id, n: 3, t: 'Bloqueada', d: i.titulo + (i.pct != null ? ' (' + i.pct + '%)' : '') });
+      if (i.status === 'Em andamento' && i.pct == null) out.push({ id: i.__id, n: 1, t: 'Em andamento sem %', d: i.titulo });
+      if (i.status === 'Concluído' && !String(i.evidencia || '').trim()) out.push({ id: i.__id, n: 1, t: 'Concluída sem evidência', d: i.titulo });
+      if (i.status === 'Concluído' && i.pct != null && i.pct < 100) out.push({ id: i.__id, n: 1, t: 'Concluída com % menor que 100', d: i.titulo + ' (' + i.pct + '%)' });
+      if (i.status !== 'Concluído' && i.pct === 100) out.push({ id: i.__id, n: 1, t: '100% mas não marcada como concluída', d: i.titulo });
+      if (aberto && i.prazo && String(i.prazo) < hoje && /^\d{4}-\d{2}-\d{2}$/.test(i.prazo)) out.push({ id: i.__id, n: 3, t: 'Prazo vencido (' + i.prazo.split('-').reverse().join('/') + ')', d: i.titulo });
+      var dd = diasDesde(i.alteradoEm);
+      if (aberto && i.status !== 'A definir' && dd !== null && dd > DIAS_SEM_ATUALIZAR) out.push({ id: i.__id, n: 2, t: 'Sem atualização há ' + dd + ' dias', d: i.titulo });
+    });
+    doCiclo('INDICADOR').forEach(function (i) {
+      var v = valorIndicador(i).v, s = situacaoInd(i, v);
+      if (s.cls === 'bad') out.push({ id: i.__id, n: 3, t: 'Indicador ' + s.txt, d: i.titulo + ': ' + fmtInd(v, i.unidade) + ' de ' + fmtInd(i.meta, i.unidade) });
+    });
+    return out.sort(function (a, b) { return b.n - a.n; });
+  }
+
+  /* ---------- telas ---------- */
+  function barra(p, cor) { p = Math.max(0, Math.min(100, p || 0)); return '<div class="okr-bar"><i style="width:' + p + '%;background:' + (cor || '#8B3A42') + '"></i></div>'; }
+  function chip(st) { return '<span class="okr-chip" style="background:' + BG[st] + ';color:' + COR[st] + '">' + esc(st) + '</span>'; }
+
+  function vTopo() {
+    var ciclos = ciclosDisponiveis(); if (ciclos.indexOf(S.ciclo) < 0) ciclos.unshift(S.ciclo);
+    var areas = areasDisponiveis();
+    var h = '<div class="okr-top"><h2>OKR · ' + esc(cicloRotulo(S.ciclo)) + '</h2>' +
+      '<select data-f="ciclo">' + ciclos.map(function (c) { return '<option value="' + c + '"' + (c === S.ciclo ? ' selected' : '') + '>' + esc(cicloRotulo(c)) + '</option>'; }).join('') + '</select>' +
+      '<select data-f="area"><option value="">Todas as áreas</option>' + areas.map(function (a) { return '<option' + (a === S.area ? ' selected' : '') + '>' + esc(a) + '</option>'; }).join('') + '</select>' +
+      '<button class="okr-btn ghost" data-act="atualizar">↻ Atualizar</button>';
+    if (diretoria()) h += '<button class="okr-btn" data-act="nova-ini">+ Iniciativa</button><button class="okr-btn ghost" data-act="novo-kr">+ KR</button><button class="okr-btn ghost" data-act="novo-ind">+ Indicador</button><button class="okr-btn ghost" data-act="fechar">Fechar ciclo</button><button class="okr-btn ghost" data-act="novo-ciclo">Novo ciclo</button>';
+    h += '</div>';
+    h += '<div class="okr-tabs">' + [['painel', 'Painel'], ['ini', 'Iniciativas'], ['fech', 'Fechamentos']].map(function (t) { return '<button class="' + (S.aba === t[0] ? 'on' : '') + '" data-aba="' + t[0] + '">' + t[1] + '</button>'; }).join('') + '</div>';
+    if (S.msg) h += '<div class="okr-msg">' + esc(S.msg) + '</div>';
+    return h;
+  }
+
+  function vPainel() {
+    var lista = doCiclo('INICIATIVA'), r = resumo(lista), h = '';
+    if (!S.itens.length || (!lista.length && !doCiclo('KR').length)) {
+      return '<div class="okr-card okr-vazio"><b>Nenhum item neste ciclo.</b><br>' + (diretoria() ? 'Use <b>Carga inicial</b> para importar o OKR GERAL 2º SEM 26 (Novas Receitas e Produtos) ou <b>+ Iniciativa</b> para começar do zero.<br><button class="okr-btn" data-act="semear" style="margin-top:10px">Carga inicial: OKR GERAL 2º SEM 26</button>' : 'Peça à diretoria para carregar os OKRs.') + '</div>';
+    }
+    var cards = [['Iniciativas', r.n, '#8B3A42'], ['Concluídas', r.por['Concluído'], COR['Concluído']], ['Em andamento', r.por['Em andamento'], COR['Em andamento']], ['Não iniciadas', r.por['Não iniciado'], COR['Não iniciado']], ['Bloqueadas', r.por['Bloqueado'], COR['Bloqueado']], ['A definir', r.por['A definir'], COR['A definir']]];
+    h += '<div class="okr-kpis">' + cards.map(function (c) { return '<div class="okr-kpi"><b style="color:' + c[2] + '">' + c[1] + '</b><span>' + c[0] + '</span></div>'; }).join('') +
+      '<div class="okr-kpi wide"><b>' + Math.round(r.media) + '%</b><span>Avanço médio (' + r.comPct + ' de ' + r.n + ' com %)</span>' + barra(r.media) + '</div></div>';
+    h += '<div class="okr-stack">' + STATUS.map(function (s) { var w = r.n ? r.por[s] / r.n * 100 : 0; return w ? '<i title="' + esc(s) + ': ' + r.por[s] + '" style="width:' + w + '%;background:' + COR[s] + '"></i>' : ''; }).join('') + '</div>';
+
+    var inds = doCiclo('INDICADOR');
+    if (inds.length) {
+      h += '<h3 class="okr-h">Indicadores ligados ao SIGE <small>ao vivo, mesmas regras do Painel KPI</small></h3><div class="okr-inds">' + inds.map(function (i) {
+        var vi = valorIndicador(i), v = vi.v, s = situacaoInd(i, v), p = (v !== null && i.meta) ? v / i.meta * 100 : 0;
+        return '<div class="okr-ind" data-edit="' + esc(i.__id) + '"><small>' + esc(i.area) + (vi.auto ? ' · automático' : ' · manual') + '</small><b>' + fmtInd(v, i.unidade) + '</b><span>' + esc(i.titulo) + '</span>' + barra(p, s.cls === 'bad' ? '#B23A48' : '#2E7D5B') +
+          '<em class="' + s.cls + '">' + esc(s.txt) + (i.meta ? ' · meta ' + fmtInd(i.meta, i.unidade) : '') + '</em></div>';
+      }).join('') + '</div>';
+    }
+
+    var al = alertas();
+    h += '<h3 class="okr-h">Atenção <small>' + al.length + ' ponto(s) de gestão</small></h3>';
+    h += al.length ? '<div class="okr-card"><table class="okr-t">' + al.slice(0, 40).map(function (a) { return '<tr class="okr-lk" data-edit="' + esc(a.id) + '"><td style="width:34px"><span class="okr-dot n' + a.n + '"></span></td><td style="width:260px"><b>' + esc(a.t) + '</b></td><td>' + esc(a.d) + '</td></tr>'; }).join('') + '</table>' + (al.length > 40 ? '<small class="okr-mut">e mais ' + (al.length - 40) + '…</small>' : '') + '</div>' : '<div class="okr-card okr-mut">Nenhum ponto de atenção.</div>';
+
+    var kr = doCiclo('KR');
+    if (kr.length) {
+      h += '<h3 class="okr-h">Resultados-chave</h3><div class="okr-card"><table class="okr-t"><tr><th>KR</th><th style="width:90px">Iniciativas</th><th style="width:100px">Concluídas</th><th style="width:220px">Avanço</th></tr>' + kr.map(function (k) {
+        var its = doCiclo('INICIATIVA').filter(function (i) { return i.krCod === k.krCod; }), rr = resumo(its);
+        return '<tr class="okr-lk" data-edit="' + esc(k.__id) + '"><td><small>' + esc(k.area) + ' · ' + esc(k.krCod) + '</small><br>' + esc(k.titulo) + '</td><td>' + its.length + '</td><td>' + rr.por['Concluído'] + '</td><td>' + (its.length ? barra(rr.media) + '<small>' + Math.round(rr.media) + '%</small>' : '<small class="okr-mut">sem iniciativas</small>') + '</td></tr>';
+      }).join('') + '</table></div>';
+    }
+
+    var porResp = {};
+    lista.forEach(function (i) { var k = String(i.responsavel || '').trim() || '(sem responsável)'; (porResp[k] = porResp[k] || []).push(i); });
+    h += '<h3 class="okr-h">Por responsável</h3><div class="okr-card"><table class="okr-t"><tr><th>Responsável</th><th>Total</th>' + STATUS.map(function (s) { return '<th>' + s + '</th>'; }).join('') + '<th>Avanço</th></tr>' +
+      Object.keys(porResp).sort().map(function (k) { var rr = resumo(porResp[k]); return '<tr><td>' + esc(k) + '</td><td>' + rr.n + '</td>' + STATUS.map(function (s) { return '<td>' + (rr.por[s] || '') + '</td>'; }).join('') + '<td>' + Math.round(rr.media) + '%</td></tr>'; }).join('') + '</table></div>';
+    return h;
+  }
+
+  function vIni() {
+    var lista = iniciativas(), h = '';
+    var resps = {}; doCiclo('INICIATIVA').forEach(function (i) { String(i.responsavel || '').split(/,| e |\+|\(/).forEach(function (x) { x = x.trim().replace(/\)$/, ''); if (x && x.length < 30) resps[x] = 1; }); });
+    h += '<div class="okr-fil"><input data-f="q" placeholder="Buscar iniciativa, KR, responsável..." value="' + esc(S.q) + '"><select data-f="resp"><option value="">Todos os responsáveis</option>' + Object.keys(resps).sort().map(function (x) { return '<option' + (S.resp === x ? ' selected' : '') + '>' + esc(x) + '</option>'; }).join('') + '</select><span class="okr-mut">' + lista.length + ' iniciativa(s)</span></div>';
+    STATUS.forEach(function (s) {
+      var g = lista.filter(function (i) { return (STATUS.indexOf(i.status) > -1 ? i.status : 'A definir') === s; });
+      if (!g.length) return;
+      h += '<div class="okr-grp"><div class="okr-gh" style="background:' + COR[s] + '">' + esc(s) + ' <span>' + g.length + '</span></div><table class="okr-t"><tr><th style="width:22%">KR</th><th>Iniciativa</th><th style="width:16%">Responsável</th><th style="width:70px">%</th><th style="width:90px">Prazo</th><th style="width:22%">Evidência / observação</th><th style="width:44px"></th></tr>' +
+        g.map(function (i) {
+          var ev = [i.evidencia ? '<b>Evid.:</b> ' + linkar(i.evidencia) : '', i.obs ? esc(i.obs) : ''].filter(Boolean).join('<br>');
+          return '<tr><td><small>' + esc(i.area) + ' · ' + esc(i.krCod) + '</small><br>' + esc(i.krTexto) + '</td><td>' + esc(i.titulo) + '</td><td>' + (esc(i.responsavel) || '<span class="okr-bad">sem responsável</span>') + '</td><td>' + (i.pct == null ? '<span class="okr-mut">—</span>' : i.pct + '%') + '</td><td>' + (i.prazo ? esc(String(i.prazo).split('-').reverse().join('/')) : '') + '</td><td class="okr-ev">' + (ev || (s === 'Concluído' ? '<span class="okr-bad">sem evidência</span>' : '')) + '</td><td>' + (podeEditar(i) ? '<button class="okr-ic" title="Atualizar" data-edit="' + esc(i.__id) + '">✎</button>' : '') + '</td></tr>';
+        }).join('') + '</table></div>';
+    });
+    if (!lista.length) h += '<div class="okr-card okr-vazio">Nenhuma iniciativa para o filtro.</div>';
+    return h;
+  }
+  function linkar(t) {
+    return esc(t).replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" target="_blank" rel="noopener">link</a>');
+  }
+
+  function vFech() {
+    var fs = S.itens.filter(function (i) { return i.tipo === 'FECHAMENTO'; }).sort(function (a, b) { return String(b.prazo || b.alteradoEm).localeCompare(String(a.prazo || a.alteradoEm)); });
+    var h = '<p class="okr-mut">Cada fechamento guarda uma foto do ciclo (contagens, avanço médio, indicadores e cada iniciativa) para comparar com o que está hoje.</p>';
+    if (!fs.length) return h + '<div class="okr-card okr-vazio">Nenhum fechamento ainda. A diretoria usa <b>Fechar ciclo</b> na reunião de fechamento.</div>';
+    h += '<div class="okr-fcs">' + fs.map(function (f) {
+      var s = snap(f), t = s && s.total || { n: 0, media: 0 };
+      return '<div class="okr-card okr-fc' + (S.fecho === f.__id ? ' on' : '') + '" data-fecho="' + esc(f.__id) + '"><b>' + esc(f.titulo) + '</b><small>' + esc(cicloRotulo(f.ciclo)) + ' · ' + esc(String(f.prazo || '').split('-').reverse().join('/')) + '</small><span>' + t.n + ' iniciativas · avanço ' + Math.round(t.media) + '%</span><span>' + STATUS.map(function (x) { return (t.por && t.por[x]) ? esc(x) + ' ' + t.por[x] : ''; }).filter(Boolean).join(' · ') + '</span></div>';
+    }).join('') + '</div>';
+    var sel = fs.filter(function (f) { return f.__id === S.fecho; })[0];
+    if (sel) h += comparar(sel);
+    else h += '<p class="okr-mut">Clique em um fechamento para comparar com o painel de hoje.</p>';
+    return h;
+  }
+  function snap(f) { try { return JSON.parse(f.snapshotJson || 'null'); } catch (e) { return null; } }
+  function comparar(f) {
+    var s = snap(f); if (!s) return '';
+    var atual = S.itens.filter(function (i) { return i.tipo === 'INICIATIVA' && i.ciclo === f.ciclo; });
+    var map = {}; atual.forEach(function (i) { map[i.__id] = i; });
+    var linhas = (s.itens || []).map(function (a) {
+      var n = map[a.id]; if (!n) return { a: a, n: null };
+      return { a: a, n: n };
+    }).filter(function (x) { return !x.n || x.n.status !== x.a.status || (x.n.pct == null ? null : x.n.pct) !== (x.a.pct == null ? null : x.a.pct); });
+    var h = '<h3 class="okr-h">Mudanças desde "' + esc(f.titulo) + '"</h3>';
+    if (!linhas.length) return h + '<div class="okr-card okr-mut">Nenhuma iniciativa mudou de status ou % desde esse fechamento.</div>';
+    return h + '<div class="okr-card"><table class="okr-t"><tr><th>Iniciativa</th><th>No fechamento</th><th>Hoje</th></tr>' + linhas.map(function (x) {
+      var fm = function (st, p) { return esc(st) + (p != null ? ' · ' + p + '%' : ''); };
+      return '<tr><td><small>' + esc(x.a.area) + '</small><br>' + esc(x.a.titulo) + '</td><td>' + fm(x.a.status, x.a.pct) + '</td><td>' + (x.n ? fm(x.n.status, x.n.pct) : '<span class="okr-bad">excluída</span>') + '</td></tr>';
+    }).join('') + '</table></div>';
+  }
+
+  /* ---------- edição ---------- */
+  function vModal() {
+    var e = S.edit; if (!e) return '';
+    var it = e.it, novo = !it.__id, tudo = diretoria(), tipo = it.tipo;
+    var campo = function (rot, html) { return '<label class="okr-f"><span>' + rot + '</span>' + html + '</label>'; };
+    var krs = S.itens.filter(function (i) { return i.tipo === 'KR' && i.ciclo === it.ciclo && i.area === it.area; });
+    var h = '<div class="okr-ov"><div class="okr-md"><div class="okr-mh"><b>' + (novo ? 'Novo ' : '') + (tipo === 'KR' ? 'Resultado-chave' : tipo === 'INDICADOR' ? 'Indicador' : 'Iniciativa') + '</b><button class="okr-x" data-act="fechar-modal">×</button></div><div class="okr-mb">';
+    if (tudo) {
+      h += campo('Título', '<textarea data-e="titulo" rows="2">' + esc(it.titulo) + '</textarea>');
+      if (novo) h += campo('Área', '<input data-e="area" list="okr-areas" value="' + esc(it.area) + '"><datalist id="okr-areas">' + areasDisponiveis().map(function (a) { return '<option value="' + esc(a) + '">'; }).join('') + '</datalist>');
+      if (tipo === 'INICIATIVA') h += campo('Resultado-chave (KR)', '<select data-e="krCod"><option value="">—</option>' + krs.map(function (k) { return '<option value="' + esc(k.krCod) + '"' + (k.krCod === it.krCod ? ' selected' : '') + '>' + esc(k.krCod + ' · ' + String(k.titulo).slice(0, 70)) + '</option>'; }).join('') + '</select>');
+      if (tipo === 'KR') h += campo('Código do KR', '<input data-e="krCod" value="' + esc(it.krCod) + '">') + campo('Objetivo (OKR)', '<textarea data-e="objetivo" rows="2">' + esc(it.objetivo) + '</textarea>');
+      if (tipo === 'INDICADOR') h += campo('Fonte do número', '<select data-e="fonteAuto">' + FONTES.map(function (f) { return '<option value="' + f[0] + '"' + (f[0] === (it.fonteAuto || '') ? ' selected' : '') + '>' + f[1] + '</option>'; }).join('') + '</select>') + campo('Meta', '<input data-e="meta" inputmode="decimal" value="' + esc(it.meta == null ? '' : it.meta) + '">') + campo('Unidade', '<select data-e="unidade">' + ['R$', '%', 'un'].map(function (u) { return '<option' + (u === it.unidade ? ' selected' : '') + '>' + u + '</option>'; }).join('') + '</select>');
+      if (tipo !== 'KR') h += campo('Responsável (nome na tela)', '<input data-e="responsavel" value="' + esc(it.responsavel) + '">') + campo('E-mails de quem pode atualizar (separe por vírgula)', '<input data-e="donoEmails" value="' + esc(it.donoEmails) + '" placeholder="nome@elevalife.com.br">');
+    } else {
+      h += '<p><b>' + esc(it.titulo) + '</b></p>';
+    }
+    if (tipo === 'INICIATIVA') {
+      h += campo('Status', '<select data-e="status">' + STATUS.map(function (s) { return '<option' + (s === it.status ? ' selected' : '') + '>' + s + '</option>'; }).join('') + '</select>');
+      h += campo('% concluído (0 a 100)', '<input data-e="pct" inputmode="numeric" value="' + esc(it.pct == null ? '' : it.pct) + '">');
+      if (tudo) h += campo('Prazo', '<input type="date" data-e="prazo" value="' + esc(/^\d{4}-\d{2}-\d{2}$/.test(it.prazo || '') ? it.prazo : '') + '">');
+    }
+    if (tipo === 'INDICADOR' && !(it.fonteAuto)) h += campo('Valor atual (digitado)', '<input data-e="atual" inputmode="decimal" value="' + esc(it.atual == null ? '' : it.atual) + '">');
+    h += campo('Evidência (link ou descrição de onde está)', '<textarea data-e="evidencia" rows="2">' + esc(it.evidencia) + '</textarea>');
+    h += campo('Observação', '<textarea data-e="obs" rows="3">' + esc(it.obs) + '</textarea>');
+    if (!tudo && !novo) h += '<p class="okr-mut">Você pode atualizar status, %, evidência e observação. Troca de responsável e novas iniciativas são com a diretoria.</p>';
+    h += '</div><div class="okr-mf">' + (tudo && !novo ? '<button class="okr-btn ghost bad" data-act="excluir">Excluir</button>' : '') + '<span style="flex:1"></span><button class="okr-btn ghost" data-act="fechar-modal">Cancelar</button><button class="okr-btn" data-act="salvar"' + (S.ocupado ? ' disabled' : '') + '>Salvar</button></div>' + (e.erro ? '<div class="okr-msg" style="margin:0 16px 12px">' + esc(e.erro) + '</div>' : '') + '</div></div>';
+    return h;
+  }
+
+  function render() {
+    if (!S.host) return;
+    var corpo = S.aba === 'painel' ? vPainel() : S.aba === 'ini' ? vIni() : vFech();
+    var foco = document.activeElement && document.activeElement.getAttribute && document.activeElement.getAttribute('data-f') === 'q';
+    S.host.innerHTML = '<div class="okr">' + vTopo() + corpo + '</div>' + vModal();
+    if (foco) { var q = S.host.querySelector('[data-f="q"]'); if (q) { q.focus(); q.setSelectionRange(q.value.length, q.value.length); } }
+  }
+
+  /* ---------- ações ---------- */
+  function abrirEdicao(id) {
+    var it = S.itens.filter(function (i) { return i.__id === id; })[0]; if (!it) return;
+    if (!podeEditar(it)) { S.msg = 'Você não é responsável por este item. Peça à diretoria para incluir seu e-mail.'; render(); return; }
+    S.edit = { it: Object.assign({}, it), erro: '' }; render();
+  }
+  function novoItem(tipo) {
+    var base = { tipo: tipo, ciclo: S.ciclo, area: S.area || 'Novas Receitas', status: tipo === 'INICIATIVA' ? 'Não iniciado' : '', titulo: '', ordem: 9000 + S.itens.length };
+    if (tipo === 'INDICADOR') { base.unidade = 'R$'; }
+    S.edit = { it: base, erro: '' }; render();
+  }
+  function lerModal() {
+    var f = {}; S.host.querySelectorAll('[data-e]').forEach(function (el) { f[el.getAttribute('data-e')] = el.value; });
+    return f;
+  }
+  async function salvar() {
+    var e = S.edit; if (!e || S.ocupado) return;
+    var f = lerModal(), it = e.it, novo = !it.__id, campos = {};
+    var NUMS = { pct: 1, meta: 1, atual: 1 };
+    Object.keys(f).forEach(function (k) {
+      var v = f[k]; if (NUMS[k]) { v = num(v); }
+      var antes = it[k]; if (NUMS[k]) antes = num(antes);
+      if (novo || String(v == null ? '' : v) !== String(antes == null ? '' : antes)) campos[k] = v;
+    });
+    if (campos.pct != null && (campos.pct < 0 || campos.pct > 100)) { e.erro = 'O % precisa estar entre 0 e 100.'; return render(); }
+    var st = campos.status || it.status;
+    if (it.tipo === 'INICIATIVA' && st === 'Concluído' && (campos.pct === undefined ? it.pct : campos.pct) !== 100) campos.pct = 100;
+    if (campos.krCod !== undefined && it.tipo === 'INICIATIVA') { var k = S.itens.filter(function (x) { return x.tipo === 'KR' && x.ciclo === it.ciclo && x.krCod === campos.krCod && x.area === (campos.area || it.area); })[0]; campos.krTexto = k ? k.titulo : ''; campos.objetivo = k ? k.objetivo : (it.objetivo || ''); }
+    if (novo && !String(campos.titulo || '').trim()) { e.erro = 'Escreva o título.'; return render(); }
+    if (novo && it.tipo === 'KR' && !String(campos.krCod || '').trim()) { e.erro = 'Informe o código do KR (ex.: NR-KR7).'; return render(); }
+    if (!novo && !Object.keys(campos).length) { S.edit = null; return render(); }
+    S.ocupado = true; render();
+    try {
+      if (novo) await jpost('/api/okr', 'POST', Object.assign({ tipo: it.tipo, ciclo: it.ciclo, area: it.area, ordem: it.ordem }, campos));
+      else await jpost('/api/okr', 'PATCH', { id: it.__id, fields: campos, _base: it.alteradoEm || '' });
+      S.edit = null; S.msg = 'Salvo.'; await carregar();
+    } catch (er) { e.erro = er.message; }
+    S.ocupado = false; render();
+  }
+  async function excluir() {
+    var e = S.edit; if (!e || !e.it.__id) return;
+    var ok = window.sigeConfirm ? await window.sigeConfirm('Excluir "' + e.it.titulo + '"?\n\nVai para a Lixeira por 30 dias.') : confirm('Excluir "' + e.it.titulo + '"?');
+    if (!ok) return;
+    try { await jpost('/api/okr', 'DELETE', { id: e.it.__id }); S.edit = null; S.msg = 'Enviado para a Lixeira.'; await carregar(); } catch (er) { e.erro = er.message; }
+    render();
+  }
+  async function fecharCiclo() {
+    var lista = doCiclo('INICIATIVA'); if (!lista.length) { S.msg = 'Não há iniciativas neste ciclo/filtro.'; return render(); }
+    var nome = prompt('Nome do fechamento:', 'Fechamento ' + cicloRotulo(S.ciclo) + (S.area ? ' · ' + S.area : '')); if (!nome) return;
+    var porArea = {}; lista.forEach(function (i) { (porArea[i.area] = porArea[i.area] || []).push(i); });
+    var areas = {}; Object.keys(porArea).forEach(function (a) { areas[a] = resumo(porArea[a]); });
+    var inds = doCiclo('INDICADOR').map(function (i) { var v = valorIndicador(i).v; return { titulo: i.titulo, area: i.area, valor: v, meta: i.meta, unidade: i.unidade }; });
+    var sn = { data: hojeISO(), filtroArea: S.area, total: resumo(lista), areas: areas, indicadores: inds, itens: lista.map(function (i) { return { id: i.__id, area: i.area, krCod: i.krCod, titulo: i.titulo, responsavel: i.responsavel, status: i.status, pct: i.pct }; }) };
+    try { await jpost('/api/okr', 'POST', { tipo: 'FECHAMENTO', ciclo: S.ciclo, area: S.area, titulo: nome, prazo: hojeISO(), snapshotJson: JSON.stringify(sn), ordem: 0 }); S.msg = 'Ciclo fechado e guardado em Fechamentos.'; S.aba = 'fech'; await carregar(); } catch (er) { S.msg = 'Não foi possível fechar: ' + er.message; }
+    render();
+  }
+  async function novoCiclo() {
+    var cod = prompt('Código do novo ciclo (AAAA-1S ou AAAA-2S, ex.: 2027-1S):', ''); if (!cod) return; cod = cod.trim().toUpperCase();
+    if (!/^\d{4}-[12]S$/.test(cod)) { S.msg = 'Código inválido. Use AAAA-1S ou AAAA-2S.'; return render(); }
+    if (S.itens.some(function (i) { return i.ciclo === cod && i.tipo !== 'FECHAMENTO'; })) { S.msg = 'Esse ciclo já tem itens.'; return render(); }
+    var fonte = S.itens.filter(function (i) { return i.ciclo === S.ciclo && i.tipo !== 'FECHAMENTO' && i.status !== 'Concluído' && (!S.area || i.area === S.area); });
+    var okSim = window.sigeConfirm ? await window.sigeConfirm('Criar o ciclo ' + cicloRotulo(cod) + ' copiando ' + fonte.length + ' item(ns) que NÃO estão concluídos em ' + cicloRotulo(S.ciclo) + ' (KRs, indicadores e iniciativas abertas)?') : confirm('Copiar ' + fonte.length + ' itens abertos para ' + cod + '?');
+    if (!okSim) return;
+    S.msg = 'Criando ciclo...'; render();
+    try {
+      await lote(fonte.map(function (i) { var r = { tipo: i.tipo, ciclo: cod, area: i.area, objetivo: i.objetivo, krCod: i.krCod, krTexto: i.krTexto, titulo: i.titulo, responsavel: i.responsavel, donoEmails: i.donoEmails, status: i.status, pct: i.pct, meta: i.meta, unidade: i.unidade, fonteAuto: i.fonteAuto, atual: i.atual, ordem: i.ordem, obs: (i.obs ? i.obs + ' | ' : '') + 'Herdada de ' + S.ciclo }; Object.keys(r).forEach(function (k) { if (r[k] === null || r[k] === undefined || r[k] === '') delete r[k]; }); return r; }));
+      S.ciclo = cod; S.msg = 'Ciclo ' + cicloRotulo(cod) + ' criado.'; await carregar();
+    } catch (er) { S.msg = 'Não foi possível criar o ciclo: ' + er.message; }
+    render();
+  }
+  async function lote(registros) {
+    var i = 0, feitos = 0;
+    async function w() { while (i < registros.length) { var r = registros[i++]; await jpost('/api/okr', 'POST', r); feitos++; if (feitos % 5 === 0) { S.msg = 'Gravando... ' + feitos + ' de ' + registros.length; render(); } } }
+    await Promise.all([w(), w(), w()]);
+  }
+  async function semear() {
+    var okSim = window.sigeConfirm ? await window.sigeConfirm('Importar os OKRs de Novas Receitas e Produtos (2º semestre 2026) para este painel? São ' + SEMENTE().length + ' registros.') : confirm('Importar os OKRs?');
+    if (!okSim) return;
+    S.ocupado = true; S.msg = 'Gravando...'; render();
+    try { await lote(SEMENTE()); S.ciclo = '2026-2S'; S.msg = 'Carga inicial concluída.'; await carregar(); } catch (er) { S.msg = 'Falha na carga: ' + er.message + ' (o que já foi gravado fica; confira antes de repetir).'; }
+    S.ocupado = false; render();
+  }
+
+  /* ---------- carga inicial: OKR GERAL 2026 - 2 SEM 26 (abas NOVAS RECEITAS e PRODUTOS), posição de 04/12/2026 ---------- */
+  function SEMENTE() {
+    var C = '2026-2S', out = [], ord = 0;
+    function kr(area, obj, cod, txt) { out.push({ tipo: 'KR', ciclo: C, area: area, objetivo: obj, krCod: cod, krTexto: txt, titulo: txt, ordem: ++ord }); }
+    function ind(area, titulo, fonte, meta, un) { out.push({ tipo: 'INDICADOR', ciclo: C, area: area, titulo: titulo, fonteAuto: fonte, meta: meta, unidade: un, ordem: ++ord }); }
+    function ini(area, obj, cod, txt, titulo, resp, status, p, evid, obs) {
+      var r = { tipo: 'INICIATIVA', ciclo: C, area: area, objetivo: obj, krCod: cod, krTexto: txt, titulo: titulo, responsavel: resp, status: status, ordem: ++ord };
+      if (p != null) r.pct = p; if (evid) r.evidencia = evid; if (obs) r.obs = obs; out.push(r);
+    }
+    var NR = 'Novas Receitas', O1 = 'OKR 1: Gerar R$ 333 mil/mês em novos contratos estratégicos (66% novos clientes e 33% upsell/cross-sell)';
+    var K1 = 'KR 1 - Captar 50 leads qualificados (perfil A e B) por mês', K2 = 'KR 2 - Gerar xx reuniões por mês para novos leads (meta ainda não definida)', K3 = 'KR 3 - Gerar 4 propostas por mês da base atual (reativação de pausadas e perdidas)', K4 = 'KR 4 - Ter 10 leads/mês atingindo 100 pontos no Lead Scoring', K5 = 'KR 5 - Validar as taxas atuais de conversão (64% de leads em propostas e 36% de propostas em fechamento)', K6 = 'KR 3 (clientes atuais) - Gerar 8 propostas por mês para clientes atuais (upsell e cross-sell), com volume mínimo de R$ 800 mil';
+    kr(NR, O1, 'NR-KR1', K1); kr(NR, O1, 'NR-KR2', K2); kr(NR, O1, 'NR-KR3', K3); kr(NR, O1, 'NR-KR4', K4); kr(NR, O1, 'NR-KR5', K5); kr(NR, O1, 'NR-KR6', K6);
+    ind(NR, 'Vendas fechadas no ano (meta de R$ 333 mil/mês)', 'vendas', 4000000, 'R$');
+    ind(NR, 'Propostas enviadas no ano (R$ 1,75 mi/mês)', 'propostas', 21000000, 'R$');
+    ind(NR, 'Conversão proposta → venda (valor); referência do KR 5', 'conversao', 36, '%');
+    ind(NR, 'Upsell e cross-sell no valor vendido (meta do OKR 1)', 'mix', 33, '%');
+    ind(NR, 'Ticket médio das vendas (referência da planilha: R$ 50 mil)', 'ticket', 50000, 'R$');
+    ini(NR, O1, 'NR-KR1', K1, 'Produzir materiais ricos (cases, pesquisas, e-books), campanhas no LinkedIn Ads, Linked Helper, landing pages', 'MKT', 'Em andamento', 80, '', 'Material em andamento (Radar e Diagnóstico da Gestão dos Riscos Psicossociais)');
+    ini(NR, O1, 'NR-KR1', K1, 'Time operar perfis de LinkedIn (e preparar Instagram) dos sócios para postagens', 'MKT', 'Concluído', 100, 'Rotina em operação; indicadores no módulo Campanhas do SIGE', 'Rotina');
+    ini(NR, O1, 'NR-KR1', K1, 'Novas conexões e mensagens (200 qualificadas/mês) e respostas/interações (criar processos e dominar o Linked Helper para aumentar conversão)', 'MKT', 'Em andamento', 50, '', 'João (1º post e 1ª campanha). Rafael (indicadores intermediários: envios, respostas e reunião)');
+    ini(NR, O1, 'NR-KR1', K1, 'Conquistar 5 mil seguidores na página da ElevaLife no LinkedIn', 'MKT', 'Em andamento', 52, '', '4.480 seguidores. Meta de envio de convites dos sócios: 50 por mês');
+    ini(NR, O1, 'NR-KR2', K2, 'Fluxo de prospecção via Linked Helper (Rafael e João), e-mails (campanhas), WhatsApp e follow-up', 'MKT', 'Em andamento', 40, '', 'Acompanhar os indicadores intermediários');
+    ini(NR, O1, 'NR-KR3', K3, 'Contatar e reclassificar 50 leads da base atual por mês (construir relacionamento, conceito ABM)', 'COM (apoio MKT)', 'Em andamento', 75);
+    ini(NR, O1, 'NR-KR3', K3, 'Listar leads e empresas target', 'COM', 'Concluído', 100, 'Aba Empresas target do módulo Campanhas do SIGE (177 empresas)');
+    ini(NR, O1, 'NR-KR3', K3, 'Qualificar, segmentar e atualizar a base de leads (SIGE e ActiveCampaign)', 'COM', 'Em andamento', 75);
+    ini(NR, O1, 'NR-KR3', K3, 'Fluxo de automação de reativação e nutrição', 'MKT', 'Em andamento', 66);
+    ini(NR, O1, 'NR-KR4', K4, 'Construir modelo de Lead Scoring, automatizar a pontuação em todos os canais e criar fluxos de nutrição', 'COM', 'Em andamento', 35, '', 'Scoring já ativo no módulo Campanhas (LinkedIn). Falta conectar com o ActiveCampaign.');
+    ini(NR, O1, 'NR-KR5', K5, 'Validar módulos e KPIs do SIGE (Cockpit Comercial)', 'COM', 'Concluído', 100, 'Painel KPI e CRM Kanban do SIGE', 'Atualização da base do AC e novas capturas através do LinkedIn dos sócios e indicações');
+    ini(NR, O1, 'NR-KR5', K5, 'Padronizar apresentações comerciais (com cases e resultados) e follow-up', 'COM (apoio MKT e PROD)', 'Concluído', 100, 'Módulo Propostas do SIGE');
+    ini(NR, O1, 'NR-KR5', K5, 'Entender o conceito de Análise de Win and Loss', 'COM', 'Concluído', 100);
+    ini(NR, O1, 'NR-KR6', K6, 'Estruturar a área de CS (integrar com o OKR dos diretores)', 'JB (estruturação) e COM (funil)', 'Concluído', 100, 'Painel CS (JB) e funil de upsell e cross-sell no Kanban do SIGE (COM)');
+    ini(NR, O1, 'NR-KR6', K6, 'Planejar e executar campanhas segmentadas de upsell e cross-sell e acompanhar os resultados', '', 'Não iniciado', 0);
+    var PR = 'Produtos', P1 = 'OKR 1: Construir um portfólio de produtos claro, estratégico e orientado às dores de leads A', P2 = 'OKR 2: Integrar Produtos e MedSafe (primeiros produtos: Psicossocial, Ginástica Laboral e Fisioterapia)', P3 = 'OKR 3: Criar e validar o produto "Formação ElevaLife" como solução escalável de ensino do método de Gestão de Ergonomia';
+    var R1 = 'KR 1 - Mapear as soluções atuais e novas e organizá-las em um portfólio estruturado', R2 = 'KR 2 - Criar o produto de Saúde Corporativa', R3 = 'KR 3 - Definir e documentar Product Card padronizado para os produtos estratégicos', R4 = 'KR 1 - Mapear todos os pontos de coleta de dados possíveis por produto Eleva dentro do MedSafe', R5 = 'KR 1 - Definir o escopo oficial do Método ElevaLife de Gestão de Ergonomia';
+    kr(PR, P1, 'PR-KR1', R1); kr(PR, P1, 'PR-KR2', R2); kr(PR, P1, 'PR-KR3', R3); kr(PR, P2, 'PR-KR4', R4); kr(PR, P3, 'PR-KR5', R5);
+    var PCC = 'Produtos + Comercial + Coordenadores de área';
+    ini(PR, P1, 'PR-KR1', R1, 'Levantar todas as soluções atuais (serviços, projetos e formatos existentes)', PCC, 'Em andamento', 85);
+    ini(PR, P1, 'PR-KR2', R2, 'Definir conceito, escopo e problemas que o produto resolve', 'Produtos + Dra.', 'Concluído', 100);
+    ini(PR, P1, 'PR-KR3', R3, 'Criar modelo único de Product Card de Ginástica Laboral', PCC, 'Em andamento', 80);
+    ini(PR, P1, 'PR-KR3', R3, 'Criar modelo único de Product Card de Saúde Corporativa', PCC, 'Em andamento', 80);
+    ini(PR, P1, 'PR-KR3', R3, 'Criar modelo único de Product Card de Ergonomia', PCC, 'Em andamento', 85);
+    ini(PR, P1, 'PR-KR3', R3, 'Criar modelo único de Product Card de Serviços Pontuais', PCC, 'Bloqueado', null);
+    ini(PR, P2, 'PR-KR4', R4, 'Análise e testes dos itens no sistema: Psicossocial', 'Produtos + Coordenadores de área', 'Concluído', 100);
+    ini(PR, P2, 'PR-KR4', R4, 'Análise e testes dos itens no sistema: Ginástica Laboral', 'Produtos + Coordenadores de área', 'Bloqueado', 50);
+    ini(PR, P3, 'PR-KR5', R5, 'Definir conteúdos, etapas e entregáveis do método', 'Produtos + João', 'A definir', null, '', 'Período a definir');
+    return out;
+  }
+
+  /* ---------- eventos ---------- */
+  function ligar(host) {
+    host.addEventListener('click', function (ev) {
+      var t = ev.target;
+      var ab = t.closest && t.closest('[data-aba]'); if (ab) { S.aba = ab.getAttribute('data-aba'); S.msg = ''; return render(); }
+      var ed = t.closest && t.closest('[data-edit]'); if (ed) { return abrirEdicao(ed.getAttribute('data-edit')); }
+      var fc = t.closest && t.closest('[data-fecho]'); if (fc) { S.fecho = fc.getAttribute('data-fecho'); return render(); }
+      var a = t.closest && t.closest('[data-act]'); if (!a) return;
+      var act = a.getAttribute('data-act');
+      if (act === 'atualizar') { S.msg = ''; S.itens = []; render(); carregar().then(render).catch(function (e) { S.msg = 'Não foi possível carregar: ' + e.message; render(); }); }
+      else if (act === 'nova-ini') novoItem('INICIATIVA');
+      else if (act === 'novo-kr') novoItem('KR');
+      else if (act === 'novo-ind') novoItem('INDICADOR');
+      else if (act === 'fechar') fecharCiclo();
+      else if (act === 'novo-ciclo') novoCiclo();
+      else if (act === 'semear') semear();
+      else if (act === 'fechar-modal') { S.edit = null; render(); }
+      else if (act === 'salvar') salvar();
+      else if (act === 'excluir') excluir();
+    });
+    host.addEventListener('change', function (ev) {
+      var f = ev.target.getAttribute && ev.target.getAttribute('data-f'); if (!f) return;
+      S[f] = ev.target.value; if (f === 'ciclo') { S.area = ''; S.fecho = ''; } render();
+    });
+    host.addEventListener('input', function (ev) {
+      if (ev.target.getAttribute && ev.target.getAttribute('data-f') === 'q') { S.q = ev.target.value; clearTimeout(S._qt); S._qt = setTimeout(render, 250); }
+    });
+  }
+
+  var CSS = '.okr{font-family:Montserrat,-apple-system,"Segoe UI",sans-serif;color:#3A2A2E;padding:4px 2px 30px}.okr *{box-sizing:border-box}' +
+    '.okr-top{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px}.okr-top h2{margin:0 8px 0 0;font-family:"Montserrat Alternates",Montserrat,sans-serif;font-size:20px;color:#5E2A30}' +
+    '.okr select,.okr input,.okr textarea{font:inherit;font-size:12.5px;padding:6px 9px;border:1px solid #C99AA0;border-radius:6px;background:#fff;color:#3A2A2E}.okr textarea{width:100%;resize:vertical}' +
+    '.okr-btn{background:#8B3A42;color:#fff;border:1px solid #8B3A42;font:inherit;font-weight:700;font-size:12px;padding:7px 12px;border-radius:6px;cursor:pointer}.okr-btn.ghost{background:#fff;color:#8B3A42}.okr-btn.bad{color:#B23A48;border-color:#B23A48}.okr-btn:disabled{opacity:.5;cursor:wait}' +
+    '.okr-tabs{display:flex;gap:4px;border-bottom:2px solid #EADDE0;margin-bottom:14px}.okr-tabs button{background:none;border:0;font:inherit;font-weight:700;font-size:13px;padding:8px 16px;color:#8A7A78;cursor:pointer;border-bottom:3px solid transparent;margin-bottom:-2px}.okr-tabs button.on{color:#8B3A42;border-color:#8B3A42}' +
+    '.okr-msg{background:#F8EAD5;border:1px solid #E6C79A;color:#6B4A12;padding:8px 12px;border-radius:8px;font-size:12.5px;margin-bottom:12px}.okr-mut{color:#8A7A78;font-size:12px}.okr-bad{color:#B23A48;font-size:12px;font-weight:600}' +
+    '.okr-kpis{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:12px}.okr-kpi{background:#fff;border:1px solid #EADDE0;border-radius:12px;padding:10px 16px;min-width:112px}.okr-kpi b{display:block;font-family:"Montserrat Alternates",Montserrat,sans-serif;font-size:26px}.okr-kpi span{font-size:11.5px;color:#8A7A78}.okr-kpi.wide{min-width:240px;flex:1}' +
+    '.okr-bar{height:8px;background:#EBD9DB;border-radius:5px;overflow:hidden;margin:6px 0 2px}.okr-bar i{display:block;height:100%;border-radius:5px}' +
+    '.okr-stack{display:flex;height:14px;border-radius:7px;overflow:hidden;margin-bottom:18px;background:#EEE9E6}.okr-stack i{display:block;height:100%}' +
+    '.okr-h{font-family:"Montserrat Alternates",Montserrat,sans-serif;font-size:15px;color:#5E2A30;margin:20px 0 8px}.okr-h small{font-family:Montserrat,sans-serif;font-weight:400;font-size:11.5px;color:#8A7A78;margin-left:8px}' +
+    '.okr-inds{display:flex;flex-wrap:wrap;gap:10px}.okr-ind{background:#fff;border:1px solid #EADDE0;border-radius:12px;padding:12px 14px;width:236px;cursor:pointer}.okr-ind:hover{box-shadow:0 2px 8px rgba(94,42,48,.18)}.okr-ind small{display:block;color:#8A7A78;font-size:10.5px;text-transform:uppercase;letter-spacing:.4px}.okr-ind b{display:block;font-family:"Montserrat Alternates",Montserrat,sans-serif;font-size:22px;color:#8B3A42;margin:2px 0}.okr-ind span{font-size:12px;line-height:1.3;display:block;min-height:32px}.okr-ind em{font-style:normal;font-size:11px;font-weight:700}.okr-ind em.ok{color:#2E7D5B}.okr-ind em.bad{color:#B23A48}.okr-ind em.mut{color:#8A7A78}' +
+    '.okr-card{background:#fff;border:1px solid #EADDE0;border-radius:12px;padding:6px 10px;margin-bottom:10px;overflow-x:auto}.okr-vazio{padding:22px;text-align:center;color:#5E2A30}' +
+    '.okr-t{width:100%;border-collapse:collapse;font-size:12.5px}.okr-t th{text-align:left;font-size:11px;color:#8A7A78;padding:6px 8px;border-bottom:1px solid #EADDE0;white-space:nowrap}.okr-t td{padding:7px 8px;border-top:1px solid #F0E6E7;vertical-align:top}.okr-t small{color:#8A7A78;font-size:11px}.okr-lk{cursor:pointer}.okr-lk:hover td{background:#FBF6F2}' +
+    '.okr-dot{display:inline-block;width:11px;height:11px;border-radius:50%;background:#C9822B}.okr-dot.n1{background:#C9822B}.okr-dot.n2{background:#D9704A}.okr-dot.n3{background:#B23A48}' +
+    '.okr-fil{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}.okr-fil input{min-width:260px}' +
+    '.okr-grp{background:#fff;border:1px solid #EADDE0;border-radius:12px;margin-bottom:14px;overflow:hidden}.okr-gh{color:#fff;font-weight:700;font-size:13px;padding:8px 14px}.okr-gh span{background:#fff;color:#3A2A2E;border-radius:10px;padding:1px 9px;margin-left:6px;font-size:12px}.okr-grp .okr-t{table-layout:fixed}.okr-ev{font-size:11.5px;word-break:break-word}' +
+    '.okr-chip{display:inline-block;padding:2px 9px;border-radius:10px;font-size:11px;font-weight:700}.okr-ic{border:1px solid #EADDE0;background:#fff;color:#8B3A42;border-radius:7px;width:28px;height:28px;cursor:pointer;font-size:14px}.okr-ic:hover{border-color:#8B3A42}' +
+    '.okr-fcs{display:flex;flex-wrap:wrap;gap:10px;margin:10px 0}.okr-fc{width:280px;cursor:pointer;padding:12px 14px}.okr-fc.on{outline:2px solid #8B3A42}.okr-fc b{display:block;color:#5E2A30}.okr-fc small,.okr-fc span{display:block;font-size:12px;color:#8A7A78;margin-top:3px}' +
+    '.okr-ov{position:fixed;inset:0;background:rgba(58,42,46,.5);z-index:9000;display:flex;align-items:center;justify-content:center;padding:16px}.okr-md{background:#fff;border-radius:14px;width:560px;max-width:100%;max-height:92vh;display:flex;flex-direction:column;overflow:hidden;font-family:Montserrat,sans-serif;color:#3A2A2E}.okr-mh{background:#5E2A30;color:#fff;padding:12px 16px;display:flex;justify-content:space-between;align-items:center;font-family:"Montserrat Alternates",Montserrat,sans-serif}.okr-x{background:none;border:0;color:#fff;font-size:22px;cursor:pointer}.okr-mb{padding:14px 16px;overflow-y:auto;font-size:13px}.okr-md select,.okr-md input,.okr-md textarea{font:inherit;font-size:13px;padding:6px 9px;border:1px solid #C99AA0;border-radius:6px;width:100%;background:#fff}.okr-f{display:block;margin-bottom:10px}.okr-f span{display:block;font-size:11px;font-weight:700;color:#8A7A78;margin-bottom:3px;text-transform:uppercase;letter-spacing:.3px}.okr-mf{display:flex;gap:8px;padding:12px 16px;border-top:1px solid #EADDE0}' +
+    '@media(max-width:700px){.okr-ind{width:100%}.okr-fil input{min-width:0;width:100%}}';
+
+  function css() { if (document.getElementById('okr-css')) return; var s = document.createElement('style'); s.id = 'okr-css'; s.textContent = CSS; document.head.appendChild(s); }
+
+  /* ---------- API pública ---------- */
+  window.OkrModule = {
+    mount: async function (host) {
+      css(); S.host = host; ligar(host);
+      host.innerHTML = '<div class="okr"><p class="okr-mut">Carregando OKR...</p></div>';
+      try { await carregar(); S.msg = ''; } catch (e) { S.msg = 'Não foi possível carregar: ' + e.message; }
+      render();
+    },
+    refresh: async function () { if (!S.host || S.edit) return; try { await carregar(); } catch (e) { } render(); }
+  };
+})();
