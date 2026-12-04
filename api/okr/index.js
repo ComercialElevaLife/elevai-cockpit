@@ -35,6 +35,7 @@ LISTS.okr = {
     { name: 'fonteAuto', type: 'text' },      // vendas | propostas | conversao | mix | ticket
     { name: 'prazo', type: 'text' },
     { name: 'evidencia', type: 'text', long: true },
+    { name: 'evidenciaLink', type: 'text', long: true },
     { name: 'obs', type: 'text', long: true },
     { name: 'ordem', type: 'number' },
     { name: 'snapshotJson', type: 'text', long: true },
@@ -44,7 +45,7 @@ LISTS.okr = {
 };
 
 const DIRETORIA = ['leonardo@elevalife.com.br', 'rafael@elevalife.com.br', 'joao@elevalife.com.br'];
-const CAMPOS_DONO = new Set(['status', 'pct', 'atual', 'evidencia', 'obs']);
+const CAMPOS_DONO = new Set(['status', 'pct', 'atual', 'evidencia', 'evidenciaLink', 'obs']);
 const base = makeHandler('okr');
 
 function camposDoPedido(req) {

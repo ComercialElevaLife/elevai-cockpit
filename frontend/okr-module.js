@@ -13,7 +13,7 @@
   var DIRETORIA = ['leonardo@elevalife.com.br', 'rafael@elevalife.com.br', 'joao@elevalife.com.br'];
   var FONTES = [['', 'Digitado à mão'], ['vendas', 'SIGE: vendas fechadas no ano (R$)'], ['propostas', 'SIGE: propostas enviadas no ano (R$)'], ['conversao', 'SIGE: conversão proposta→venda (valor, %)'], ['mix', 'SIGE: % de upsell/cross-sell no vendido'], ['ticket', 'SIGE: ticket médio das vendas (R$)']];
   var DIAS_SEM_ATUALIZAR = 30;
-  var S = { itens: [], host: null, aba: 'dash', ciclo: '', area: '', resp: '', q: '', msg: '', edit: null, fecho: '', ocupado: false };
+  var S = { ord: null, itens: [], host: null, aba: 'dash', ciclo: '', area: '', resp: '', q: '', msg: '', edit: null, fecho: '', ocupado: false };
 
   /* ---------- utilidades ---------- */
   function esc(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
@@ -295,14 +295,40 @@
     STATUS.forEach(function (s) {
       var g = lista.filter(function (i) { return (STATUS.indexOf(i.status) > -1 ? i.status : 'A definir') === s; });
       if (!g.length) return;
-      h += '<div class="okr-grp"><div class="okr-gh" style="background:' + COR[s] + '">' + esc(s) + ' <span>' + g.length + '</span></div><table class="okr-t"><tr><th style="width:22%">KR</th><th>Iniciativa</th><th style="width:16%">Responsável</th><th style="width:70px">%</th><th style="width:90px">Prazo</th><th style="width:22%">Evidência / observação</th><th style="width:44px"></th></tr>' +
-        g.map(function (i) {
+      h += '<div class="okr-grp"><div class="okr-gh" style="background:' + COR[s] + '">' + esc(s) + ' <span>' + g.length + '</span></div><table class="okr-t"><tr>' + thOrd('kr', 'KR', 'width:20%') + thOrd('tit', 'Iniciativa', '') + thOrd('resp', 'Responsável', 'width:14%') + thOrd('pct', '%', 'width:70px') + thOrd('prazo', 'Prazo', 'width:90px') + thOrd('ev', 'Evidência / observação', 'width:20%') + thOrd('link', 'Link da evidência', 'width:110px') + '<th style="width:44px"></th></tr>' +
+        ordenar(g).map(function (i) {
           var ev = [i.evidencia ? '<b>Evid.:</b> ' + linkar(i.evidencia) : '', i.obs ? esc(i.obs) : ''].filter(Boolean).join('<br>');
-          return '<tr><td><small>' + esc(i.area) + ' · ' + esc(i.krCod) + '</small><br>' + esc(i.krTexto) + '</td><td>' + esc(i.titulo) + '</td><td>' + (esc(i.responsavel) || '<span class="okr-bad">sem responsável</span>') + '</td><td>' + (i.pct == null ? '<span class="okr-mut">—</span>' : i.pct + '%') + '</td><td>' + (i.prazo ? esc(String(i.prazo).split('-').reverse().join('/')) : '') + '</td><td class="okr-ev">' + (ev || (s === 'Concluído' ? '<span class="okr-bad">sem evidência</span>' : '')) + '</td><td>' + (podeEditar(i) ? '<button class="okr-ic" title="Atualizar" data-edit="' + esc(i.__id) + '">✎</button>' : '') + '</td></tr>';
+          return '<tr><td><small>' + esc(i.area) + ' · ' + esc(i.krCod) + '</small><br>' + esc(i.krTexto) + '</td><td>' + esc(i.titulo) + '</td><td>' + (esc(i.responsavel) || '<span class="okr-bad">sem responsável</span>') + '</td><td>' + (i.pct == null ? '<span class="okr-mut">—</span>' : i.pct + '%') + '</td><td>' + (i.prazo ? esc(String(i.prazo).split('-').reverse().join('/')) : '') + '</td><td class="okr-ev">' + (ev || (s === 'Concluído' ? '<span class="okr-bad">sem evidência</span>' : '')) + '</td><td class="okr-lkc">' + (linkSeguro(i.evidenciaLink) ? '<a class="okr-lnk" href="' + esc(linkSeguro(i.evidenciaLink)) + '" target="_blank" rel="noopener" title="' + esc(linkSeguro(i.evidenciaLink)) + '">Abrir ↗</a>' : '<span class="okr-mut">—</span>') + '</td><td>' + (podeEditar(i) ? '<button class="okr-ic" title="Atualizar" data-edit="' + esc(i.__id) + '">✎</button>' : '') + '</td></tr>';
         }).join('') + '</table></div>';
     });
     if (!lista.length) h += '<div class="okr-card okr-vazio">Nenhuma iniciativa para o filtro.</div>';
     return h;
+  }
+  /* só http(s) vira link clicável */
+  function linkSeguro(u) { u = String(u == null ? '' : u).trim(); return /^https?:\/\/[^\s<>"']+$/i.test(u) ? u : ''; }
+  /* classificação das colunas da tabela de iniciativas: 1º clique crescente (A-Z / menor), 2º decrescente (Z-A / maior), 3º volta à ordem original */
+  var ORD = {
+    kr: { t: 's', f: function (i) { return String(i.area || '') + ' ' + String(i.krCod || ''); } },
+    tit: { t: 's', f: function (i) { return i.titulo; } },
+    resp: { t: 's', f: function (i) { return i.responsavel; } },
+    pct: { t: 'n', f: function (i) { return i.pct; } },
+    prazo: { t: 's', f: function (i) { return /^\d{4}-\d{2}-\d{2}$/.test(i.prazo || '') ? i.prazo : ''; } },
+    ev: { t: 's', f: function (i) { return [i.evidencia, i.obs].filter(Boolean).join(' '); } },
+    link: { t: 'n', f: function (i) { return linkSeguro(i.evidenciaLink) ? 1 : 0; } }
+  };
+  function thOrd(k, rot, est) {
+    var on = S.ord && S.ord.k === k, seta = on ? (S.ord.d > 0 ? ' ▲' : ' ▼') : '';
+    var dica = ORD[k].t === 'n' ? 'Clique para ordenar: menor → maior, maior → menor' : 'Clique para ordenar: A → Z, Z → A';
+    return '<th class="okr-th' + (on ? ' on' : '') + '" style="' + est + '" data-ord="' + k + '" title="' + dica + '">' + rot + '<span class="okr-ar2">' + seta + '</span></th>';
+  }
+  function ordenar(g) {
+    if (!S.ord || !ORD[S.ord.k]) return g;
+    var o = ORD[S.ord.k], d = S.ord.d;
+    return g.slice().sort(function (a, b) {
+      var x = o.f(a), y = o.f(b), vx = (x == null || x === ''), vy = (y == null || y === '');
+      if (vx && vy) return 0; if (vx) return 1; if (vy) return -1;
+      return (o.t === 'n' ? (x - y) : String(x).localeCompare(String(y), 'pt-BR', { sensitivity: 'base', numeric: true })) * d;
+    });
   }
   function linkar(t) {
     return esc(t).replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" target="_blank" rel="noopener">link</a>');
@@ -362,6 +388,7 @@
     }
     if (tipo === 'INDICADOR' && !(it.fonteAuto)) h += campo('Valor atual (digitado)', '<input data-e="atual" inputmode="decimal" value="' + esc(it.atual == null ? '' : it.atual) + '">');
     h += campo('Evidência (link ou descrição de onde está)', '<textarea data-e="evidencia" rows="2">' + esc(it.evidencia) + '</textarea>');
+    if (tipo === 'INICIATIVA') h += campo('Link da evidência (imagem ou tela que comprova — começa com https://)', '<input data-e="evidenciaLink" type="url" placeholder="https://..." value="' + esc(it.evidenciaLink) + '">');
     h += campo('Observação', '<textarea data-e="obs" rows="3">' + esc(it.obs) + '</textarea>');
     if (!tudo && !novo) h += '<p class="okr-mut">Você pode atualizar status, %, evidência e observação. Troca de responsável e novas iniciativas são com a diretoria.</p>';
     h += '</div><div class="okr-mf">' + (tudo && !novo ? '<button class="okr-btn ghost bad" data-act="excluir">Excluir</button>' : '') + '<span style="flex:1"></span><button class="okr-btn ghost" data-act="fechar-modal">Cancelar</button><button class="okr-btn" data-act="salvar"' + (S.ocupado ? ' disabled' : '') + '>Salvar</button></div>' + (e.erro ? '<div class="okr-msg" style="margin:0 16px 12px">' + esc(e.erro) + '</div>' : '') + '</div></div>';
@@ -400,6 +427,7 @@
       var antes = it[k]; if (NUMS[k]) antes = num(antes);
       if (novo || String(v == null ? '' : v) !== String(antes == null ? '' : antes)) campos[k] = v;
     });
+    if (campos.evidenciaLink) { campos.evidenciaLink = String(campos.evidenciaLink).trim(); if (!linkSeguro(campos.evidenciaLink)) { e.erro = 'O link da evidência precisa começar com http:// ou https://'; return render(); } }
     if (campos.pct != null && (campos.pct < 0 || campos.pct > 100)) { e.erro = 'O % precisa estar entre 0 e 100.'; return render(); }
     var st = campos.status || it.status;
     if (it.tipo === 'INICIATIVA' && st === 'Concluído' && (campos.pct === undefined ? it.pct : campos.pct) !== 100) campos.pct = 100;
@@ -512,6 +540,7 @@
     host.addEventListener('click', function (ev) {
       var t = ev.target;
       var ab = t.closest && t.closest('[data-aba]'); if (ab) { S.aba = ab.getAttribute('data-aba'); S.msg = ''; return render(); }
+      var od = t.closest && t.closest('[data-ord]'); if (od) { var ko = od.getAttribute('data-ord'); S.ord = !S.ord || S.ord.k !== ko ? { k: ko, d: 1 } : (S.ord.d > 0 ? { k: ko, d: -1 } : null); return render(); }
       var ed = t.closest && t.closest('[data-edit]'); if (ed) { return abrirEdicao(ed.getAttribute('data-edit')); }
       var fc = t.closest && t.closest('[data-fecho]'); if (fc) { S.fecho = fc.getAttribute('data-fecho'); return render(); }
       var a = t.closest && t.closest('[data-act]'); if (!a) return;
@@ -548,7 +577,7 @@
     '.okr-h{font-family:"Montserrat Alternates",Montserrat,sans-serif;font-size:15px;color:#5E2A30;margin:20px 0 8px}.okr-h small{font-family:Montserrat,sans-serif;font-weight:400;font-size:11.5px;color:#8A7A78;margin-left:8px}' +
     '.okr-inds{display:flex;flex-wrap:wrap;gap:10px}.okr-ind{background:#fff;border:1px solid #EADDE0;border-radius:12px;padding:12px 14px;width:236px;cursor:pointer}.okr-ind:hover{box-shadow:0 2px 8px rgba(94,42,48,.18)}.okr-ind small{display:block;color:#8A7A78;font-size:10.5px;text-transform:uppercase;letter-spacing:.4px}.okr-ind b{display:block;font-family:"Montserrat Alternates",Montserrat,sans-serif;font-size:22px;color:#8B3A42;margin:2px 0}.okr-ind span{font-size:12px;line-height:1.3;display:block;min-height:32px}.okr-ind em{font-style:normal;font-size:11px;font-weight:700}.okr-ind em.ok{color:#2E7D5B}.okr-ind em.bad{color:#B23A48}.okr-ind em.mut{color:#8A7A78}' +
     '.okr-card{background:#fff;border:1px solid #EADDE0;border-radius:12px;padding:6px 10px;margin-bottom:10px;overflow-x:auto}.okr-vazio{padding:22px;text-align:center;color:#5E2A30}' +
-    '.okr-t{width:100%;border-collapse:collapse;font-size:12.5px}.okr-t th{text-align:left;font-size:11px;color:#8A7A78;padding:6px 8px;border-bottom:1px solid #EADDE0;white-space:nowrap}.okr-t td{padding:7px 8px;border-top:1px solid #F0E6E7;vertical-align:top}.okr-t small{color:#8A7A78;font-size:11px}.okr-lk{cursor:pointer}.okr-lk:hover td{background:#FBF6F2}' +
+    '.okr-t{width:100%;border-collapse:collapse;font-size:12.5px}.okr-th{cursor:pointer;user-select:none}.okr-th:hover,.okr-th.on{color:#8B3A42}.okr-ar2{font-size:9px}.okr-lkc{white-space:nowrap}.okr-lnk{color:#8B3A42;font-weight:700;text-decoration:none;border:1px solid #C99AA0;border-radius:6px;padding:2px 8px;font-size:12px}.okr-lnk:hover{background:#EBD9DB}.okr-t th{text-align:left;font-size:11px;color:#8A7A78;padding:6px 8px;border-bottom:1px solid #EADDE0;white-space:nowrap}.okr-t td{padding:7px 8px;border-top:1px solid #F0E6E7;vertical-align:top}.okr-t small{color:#8A7A78;font-size:11px}.okr-lk{cursor:pointer}.okr-lk:hover td{background:#FBF6F2}' +
     '.okr-dot{display:inline-block;width:11px;height:11px;border-radius:50%;background:#C9822B}.okr-dot.n1{background:#C9822B}.okr-dot.n2{background:#D9704A}.okr-dot.n3{background:#B23A48}' +
     '.okr-fil{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}.okr-fil input{min-width:260px}' +
     '.okr-grp{background:#fff;border:1px solid #EADDE0;border-radius:12px;margin-bottom:14px;overflow:hidden}.okr-gh{color:#fff;font-weight:700;font-size:13px;padding:8px 14px}.okr-gh span{background:#fff;color:#3A2A2E;border-radius:10px;padding:1px 9px;margin-left:6px;font-size:12px}.okr-grp .okr-t{table-layout:fixed}.okr-ev{font-size:11.5px;word-break:break-word}' +
