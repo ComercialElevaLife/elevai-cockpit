@@ -3,6 +3,10 @@ const { LISTS, toFields, fromFields } = require('./schema');
 const g = require('./graph');
 const H = require('./historico');
 const A = require('./auditoria');
+// 04/12/2026 -- Leo: Consultor so pode ser sigla da ElevaLife. Cliente nao e consultor.
+const CONS_SIGLAS = ['LS', 'JB', 'CG', 'RP', 'AB', 'DH', 'DC', 'GO', 'WL', 'CM'];
+const CONS_MSG = 'Consultor invalido: use apenas as siglas LS, JB, CG, RP, AB, DH, DC, GO, WL ou CM.';
+
 
 // Identidade do usuário logado, injetada pela SWA no header x-ms-client-principal (base64 JSON)
 function readPrincipal(req) {
@@ -80,7 +84,9 @@ function makeHandler(kind) {
     // 04/12/2026 -- Léo: duas contas de LinkedIn (Léo e Rafael). Contato de Campanhas só entra se disser de qual conta veio
     // (contaLinkedin); sem isso os indicadores das contas se misturariam. A tela e a importação já enviam o campo.
     if (kind === 'campanhas' && !String(rec.contaLinkedin || '').trim()) { context.res = json(400, { ok: false, erro: "Informe contaLinkedin ('Léo' ou 'Rafael') para criar contato em Campanhas." }); return; }
-        const created = await g.addItem(listId, toFields(kind, rec));
+        // 04/12/2026 -- Leo: consultor estritamente por sigla (criacao). Vazio e permitido.
+      if ((kind === 'leads' || kind === 'vendas') && String(rec.cons || '').trim()) { const _c = String(rec.cons).trim().toUpperCase(); if (CONS_SIGLAS.indexOf(_c) < 0) { context.res = json(400, { ok: false, erro: CONS_MSG, error: CONS_MSG }); return; } rec.cons = _c; }
+      const created = await g.addItem(listId, toFields(kind, rec));
         delete _getCache[kind];
         // 05/11/2026 -- Histórico (regra fixa): toda criação é registrada com o autor real. Falha aqui não desfaz a criação,
         // mas é sinalizada na resposta (historicoOk:false) e no log do servidor (HISTORICO_FALHOU).
@@ -155,6 +161,8 @@ async function doUpdate(context, req, kind, listId, itemId, patchFields) {
   // 05/11/2026 -- Histórico (regra fixa): lê o registro ANTES de gravar, para registrar o que mudou (antes -> depois) e quem mudou.
   let antes = null;
   try { antes = await g.getItem(listId, itemId); } catch (e) { console.error('HISTORICO: não leu o registro antes da edição', e.message || e); }
+  /* 04/12/2026 -- Leo: consultor estritamente por sigla. Valor legado ja gravado pode permanecer se nao for alterado; trocar para algo fora da lista e recusado. */
+  if ((kind === 'leads' || kind === 'vendas') && fields.cons !== undefined && String(fields.cons).trim()) { const _n = String(fields.cons).trim().toUpperCase(); const _v = String((antes && antes.cons) || '').trim().toUpperCase(); if (CONS_SIGLAS.indexOf(_n) >= 0) fields.cons = _n; else if (_n !== _v) { context.res = json(400, { ok: false, erro: CONS_MSG, error: CONS_MSG }); return; } }
   /* 17/11/2026 — Léo: sistema multiusuário, um não pode sobrepor o outro. A tela manda _base (o alteradoEm que ela viu ao
      carregar o registro). Se o registro foi alterado depois, por OUTRA pessoa, não grava e devolve 412 com quem/quando.
      Sem _base (rotinas do servidor, sincronizações) nada muda. Alteração da própria pessoa (outra aba) não conta. */
