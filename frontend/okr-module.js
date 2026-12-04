@@ -13,7 +13,7 @@
   var DIRETORIA = ['leonardo@elevalife.com.br', 'rafael@elevalife.com.br', 'joao@elevalife.com.br'];
   var FONTES = [['', 'Digitado à mão'], ['vendas', 'SIGE: vendas fechadas no ano (R$)'], ['propostas', 'SIGE: propostas enviadas no ano (R$)'], ['conversao', 'SIGE: conversão proposta→venda (valor, %)'], ['mix', 'SIGE: % de upsell/cross-sell no vendido'], ['ticket', 'SIGE: ticket médio das vendas (R$)']];
   var DIAS_SEM_ATUALIZAR = 30;
-  var S = { itens: [], host: null, aba: 'painel', ciclo: '', area: '', resp: '', q: '', msg: '', edit: null, fecho: '', ocupado: false };
+  var S = { itens: [], host: null, aba: 'dash', ciclo: '', area: '', resp: '', q: '', msg: '', edit: null, fecho: '', ocupado: false };
 
   /* ---------- utilidades ---------- */
   function esc(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
@@ -160,8 +160,93 @@
       '<button class="okr-btn ghost" data-act="atualizar">↻ Atualizar</button>';
     if (diretoria()) h += '<button class="okr-btn" data-act="nova-ini">+ Iniciativa</button><button class="okr-btn ghost" data-act="novo-kr">+ KR</button><button class="okr-btn ghost" data-act="novo-ind">+ Indicador</button><button class="okr-btn ghost" data-act="fechar">Fechar ciclo</button><button class="okr-btn ghost" data-act="novo-ciclo">Novo ciclo</button>';
     h += '</div>';
-    h += '<div class="okr-tabs">' + [['painel', 'Painel'], ['ini', 'Iniciativas'], ['fech', 'Fechamentos']].map(function (t) { return '<button class="' + (S.aba === t[0] ? 'on' : '') + '" data-aba="' + t[0] + '">' + t[1] + '</button>'; }).join('') + '</div>';
+    h += '<div class="okr-tabs">' + [['dash', 'Dashboard'], ['painel', 'Painel'], ['ini', 'Iniciativas'], ['fech', 'Fechamentos']].map(function (t) { return '<button class="' + (S.aba === t[0] ? 'on' : '') + '" data-aba="' + t[0] + '">' + t[1] + '</button>'; }).join('') + '</div>';
     if (S.msg) h += '<div class="okr-msg">' + esc(S.msg) + '</div>';
+    return h;
+  }
+
+  /* ---------- dashboard executivo ---------- */
+  var COR_SEM = { ok: '#2E7D5B', warn: '#C9822B', bad: '#B23A48', mut: '#8A7A78' };
+  function fracCiclo(c) {
+    var m = /^(\d{4})-([12])S$/.exec(c || ''); if (!m) return 1;
+    var a = +m[1], ini = m[2] === '1' ? new Date(a, 0, 1) : new Date(a, 6, 1), fim = m[2] === '1' ? new Date(a, 6, 1) : new Date(a + 1, 0, 1), h = new Date();
+    if (h <= ini) return 0; if (h >= fim) return 1; return (h - ini) / (fim - ini);
+  }
+  /* semáforo do KR: compara o avanço médio das iniciativas com a fração do semestre já decorrida */
+  function krSit(k) {
+    var its = doCiclo('INICIATIVA').filter(function (i) { return i.krCod === k.krCod && i.area === k.area; }), rr = resumo(its), esp = fracCiclo(S.ciclo) * 100;
+    var bloq = its.filter(function (i) { return i.status === 'Bloqueado'; }).length;
+    var o = { k: k, its: its, rr: rr, media: rr.media, bloq: bloq, conc: rr.por['Concluído'] };
+    if (!its.length) { o.cls = 'mut'; o.txt = 'sem iniciativas'; o.ord = 1; return o; }
+    if (rr.media >= 100) { o.cls = 'ok'; o.txt = 'concluído'; o.ord = 4; return o; }
+    if (rr.media >= esp * 0.9) { o.cls = bloq ? 'warn' : 'ok'; o.txt = bloq ? 'no ritmo, com item bloqueado' : 'no ritmo'; o.ord = bloq ? 3 : 4; return o; }
+    if (rr.media >= esp * 0.6) { o.cls = 'warn'; o.txt = 'atenção' + (bloq ? ' (item bloqueado)' : ''); o.ord = 2.5; return o; }
+    o.cls = 'bad'; o.txt = 'abaixo do ritmo' + (bloq ? ' (item bloqueado)' : ''); o.ord = 0; return o;
+  }
+  function anel(p, cor, marca) {
+    p = Math.max(0, Math.min(100, p)); var r = 62, c = 2 * Math.PI * r, d = c * p / 100;
+    var mk = '';
+    if (marca != null) { var ang = (marca / 100) * 2 * Math.PI - Math.PI / 2; mk = '<line x1="' + (80 + (r - 11) * Math.cos(ang)).toFixed(1) + '" y1="' + (80 + (r - 11) * Math.sin(ang)).toFixed(1) + '" x2="' + (80 + (r + 11) * Math.cos(ang)).toFixed(1) + '" y2="' + (80 + (r + 11) * Math.sin(ang)).toFixed(1) + '" stroke="#3A2A2E" stroke-width="3"/>'; }
+    return '<svg viewBox="0 0 160 160" width="150" height="150"><circle cx="80" cy="80" r="' + r + '" fill="none" stroke="#EBD9DB" stroke-width="14"/><circle cx="80" cy="80" r="' + r + '" fill="none" stroke="' + cor + '" stroke-width="14" stroke-linecap="round" stroke-dasharray="' + d.toFixed(1) + ' ' + (c - d).toFixed(1) + '" transform="rotate(-90 80 80)"/>' + mk + '<text x="80" y="88" text-anchor="middle" font-family="Montserrat Alternates,Montserrat,sans-serif" font-size="30" font-weight="700" fill="#5E2A30">' + Math.round(p) + '%</text></svg>';
+  }
+  function rosca(r) {
+    var rad = 52, c = 2 * Math.PI * rad, off = 0, seg = '';
+    STATUS.forEach(function (s) { var n = r.por[s]; if (!n || !r.n) return; var d = c * n / r.n; seg += '<circle cx="70" cy="70" r="' + rad + '" fill="none" stroke="' + COR[s] + '" stroke-width="22" stroke-dasharray="' + d.toFixed(1) + ' ' + (c - d).toFixed(1) + '" stroke-dashoffset="' + (-off).toFixed(1) + '" transform="rotate(-90 70 70)"><title>' + esc(s) + ': ' + n + '</title></circle>'; off += d; });
+    return '<svg viewBox="0 0 140 140" width="130" height="130">' + seg + '<text x="70" y="68" text-anchor="middle" font-family="Montserrat Alternates,Montserrat,sans-serif" font-size="26" font-weight="700" fill="#5E2A30">' + r.n + '</text><text x="70" y="86" text-anchor="middle" font-size="10" fill="#8A7A78">iniciativas</text></svg>';
+  }
+  function bullet(p, esperado, cor) {
+    p = Math.max(0, Math.min(100, p)); return '<div class="okr-bul"><i style="width:' + p + '%;background:' + cor + '"></i>' + (esperado != null ? '<u style="left:' + Math.max(0, Math.min(100, esperado)) + '%" title="esperado até hoje"></u>' : '') + '</div>';
+  }
+  function vDash() {
+    var lista = doCiclo('INICIATIVA'), kr = doCiclo('KR');
+    if (!S.itens.length || (!lista.length && !kr.length)) return vPainel();
+    var r = resumo(lista), esp = fracCiclo(S.ciclo) * 100, h = '';
+    var sit = kr.map(krSit).sort(function (a, b) { return a.ord - b.ord || a.media - b.media; });
+    var nv = sit.filter(function (x) { return x.cls === 'ok'; }).length, na = sit.filter(function (x) { return x.cls === 'warn'; }).length, nr = sit.filter(function (x) { return x.cls === 'bad'; }).length;
+    var inds = doCiclo('INDICADOR').map(function (i) { var vi = valorIndicador(i); return { i: i, v: vi.v, s: situacaoInd(i, vi.v) }; });
+    var indOk = inds.filter(function (x) { return x.s.cls === 'ok'; }).length;
+    var corG = r.media >= esp * 0.9 ? COR_SEM.ok : r.media >= esp * 0.6 ? COR_SEM.warn : COR_SEM.bad;
+
+    /* 1) visão executiva */
+    h += '<div class="okr-hero"><div class="okr-hc okr-ring">' + anel(r.media, corG, esp) + '<div><b>Avanço geral do semestre</b><span>média das ' + r.comPct + ' iniciativas com %</span><span>Traço escuro no anel = ' + Math.round(esp) + '% do semestre já decorrido</span></div></div>' +
+      '<div class="okr-hc okr-nums"><div><b style="color:' + COR['Concluído'] + '">' + r.por['Concluído'] + '<small> de ' + r.n + '</small></b><span>iniciativas concluídas</span></div>' +
+      '<div><b style="color:' + COR_SEM.ok + '">' + nv + '</b><span>KRs no ritmo</span></div><div><b style="color:' + COR_SEM.warn + '">' + na + '</b><span>KRs em atenção</span></div><div><b style="color:' + COR_SEM.bad + '">' + nr + '</b><span>KRs abaixo do ritmo</span></div>' +
+      '<div><b style="color:' + COR['Bloqueado'] + '">' + r.por['Bloqueado'] + '</b><span>iniciativas bloqueadas</span></div>' + (inds.length ? '<div><b>' + indOk + '<small> de ' + inds.length + '</small></b><span>indicadores no ritmo/meta</span></div>' : '') + '</div>' +
+      '<div class="okr-hc okr-don">' + rosca(r) + '<div class="okr-leg">' + STATUS.map(function (s) { return r.por[s] ? '<span><i style="background:' + COR[s] + '"></i>' + esc(s) + ' <b>' + r.por[s] + '</b></span>' : ''; }).join('') + '</div></div></div>';
+
+    /* 2) indicadores contra a meta */
+    if (inds.length) {
+      h += '<h3 class="okr-h">Indicadores contra a meta <small>números ao vivo do SIGE; traço = esperado até hoje</small></h3><div class="okr-inds2">' + inds.map(function (x) {
+        var i = x.i, acum = i.fonteAuto === 'vendas' || i.fonteAuto === 'propostas', p = (x.v !== null && i.meta) ? x.v / i.meta * 100 : 0, cor = COR_SEM[x.s.cls === 'bad' ? 'bad' : x.s.cls === 'ok' ? 'ok' : 'mut'];
+        return '<div class="okr-ic2" data-edit="' + esc(i.__id) + '"><span class="okr-t2">' + esc(i.titulo) + '</span><b>' + fmtInd(x.v, i.unidade) + '</b><small>meta ' + fmtInd(i.meta, i.unidade) + (acum && i.meta ? ' · esperado hoje ' + fmtInd(i.meta * fracAno(i.ciclo), i.unidade) : '') + '</small>' + bullet(p, acum ? fracAno(i.ciclo) * 100 : null, cor) + '<em style="color:' + cor + '">' + esc(x.s.txt) + (i.meta && x.v !== null ? ' · ' + Math.round(p) + '% da meta' : '') + '</em></div>';
+      }).join('') + '</div>';
+    }
+
+    /* 3) por área */
+    var porArea = {}; lista.forEach(function (i) { (porArea[i.area] = porArea[i.area] || []).push(i); });
+    var areas = Object.keys(porArea).sort();
+    h += '<div class="okr-two"><div><h3 class="okr-h">Avanço por área</h3><div class="okr-card okr-pad">' + areas.map(function (a) {
+      var rr = resumo(porArea[a]); var st = STATUS.map(function (s) { var w = rr.n ? rr.por[s] / rr.n * 100 : 0; return w ? '<i title="' + esc(s) + ': ' + rr.por[s] + '" style="width:' + w + '%;background:' + COR[s] + '"></i>' : ''; }).join('');
+      return '<div class="okr-ar"><div><b>' + esc(a) + '</b><span>' + Math.round(rr.media) + '%</span></div>' + bullet(rr.media, esp, '#8B3A42') + '<div class="okr-stack sm">' + st + '</div><small>' + rr.n + ' iniciativas · ' + rr.por['Concluído'] + ' concluídas · ' + rr.por['Bloqueado'] + ' bloqueadas</small></div>';
+    }).join('') + '</div></div>';
+
+    /* 4) o que exige decisão */
+    var al = alertas().filter(function (a) { return a.n >= 2; });
+    h += '<div><h3 class="okr-h">O que exige decisão <small>' + al.length + ' ponto(s) prioritário(s)</small></h3><div class="okr-card">' + (al.length ? '<table class="okr-t">' + al.slice(0, 7).map(function (a) { return '<tr class="okr-lk" data-edit="' + esc(a.id) + '"><td style="width:26px"><span class="okr-dot n' + a.n + '"></span></td><td><b>' + esc(a.t) + '</b><br><small>' + esc(a.d) + '</small></td></tr>'; }).join('') + '</table>' + (al.length > 7 ? '<small class="okr-mut" style="padding:4px 8px;display:block">e mais ' + (al.length - 7) + ' na aba Painel</small>' : '') : '<div class="okr-mut" style="padding:14px">Nenhum ponto prioritário.</div>') + '</div></div></div>';
+
+    /* 5) semáforo dos KRs */
+    h += '<h3 class="okr-h">Semáforo dos resultados-chave <small>avanço das iniciativas comparado ao ' + Math.round(esp) + '% do semestre já decorrido (verde: ≥90% do esperado; amarelo: ≥60%; vermelho: abaixo)</small></h3><div class="okr-card">' +
+      '<table class="okr-t">' + sit.map(function (x) {
+        return '<tr class="okr-lk" data-edit="' + esc(x.k.__id) + '"><td style="width:30px"><span class="okr-sem" style="background:' + COR_SEM[x.cls] + '"></span></td><td><small>' + esc(x.k.area) + ' · ' + esc(x.k.krCod) + '</small><br>' + esc(x.k.titulo) + '</td><td style="width:230px">' + (x.its.length ? bullet(x.media, esp, COR_SEM[x.cls]) + '<small>' + Math.round(x.media) + '% · ' + x.conc + ' de ' + x.its.length + ' concluídas</small>' : '<small class="okr-mut">sem iniciativas</small>') + '</td><td style="width:170px"><b style="color:' + COR_SEM[x.cls] + ';font-size:12px">' + esc(x.txt) + '</b></td></tr>';
+      }).join('') + '</table></div>';
+
+    /* 6) evolução entre ciclos */
+    var fs = S.itens.filter(function (i) { return i.tipo === 'FECHAMENTO'; }).sort(function (a, b) { return String(a.prazo || a.alteradoEm).localeCompare(String(b.prazo || b.alteradoEm)); });
+    var pts = fs.map(function (f) { var s = snap(f), t = (s && s.total) || null; return t ? { nome: f.titulo, data: String(f.prazo || '').split('-').reverse().join('/'), media: t.media || 0, conc: (t.por && t.por['Concluído']) || 0, n: t.n || 0 } : null; }).filter(Boolean);
+    pts.push({ nome: 'Hoje · ' + cicloRotulo(S.ciclo), data: hojeISO().split('-').reverse().join('/'), media: r.media, conc: r.por['Concluído'], n: r.n, hoje: true });
+    h += '<h3 class="okr-h">Evolução entre ciclos <small>cada fechamento guarda uma foto; a última barra é o painel de hoje</small></h3><div class="okr-card okr-pad"><div class="okr-evo">' + pts.map(function (p) {
+      return '<div class="okr-ev1' + (p.hoje ? ' hoje' : '') + '"><div class="okr-col"><i style="height:' + Math.max(2, Math.min(100, p.media)) + '%"></i></div><b>' + Math.round(p.media) + '%</b><span>' + esc(p.nome) + '</span><small>' + esc(p.data) + ' · ' + p.conc + ' de ' + p.n + ' concluídas</small></div>';
+    }).join('') + '</div>' + (pts.length < 2 ? '<p class="okr-mut" style="margin:8px 4px 2px">Ainda não há fechamentos. Na reunião de fechamento, a diretoria usa <b>Fechar ciclo</b> e a foto passa a aparecer aqui para comparação com o próximo ciclo.</p>' : '') + '</div>';
     return h;
   }
 
@@ -285,7 +370,7 @@
 
   function render() {
     if (!S.host) return;
-    var corpo = S.aba === 'painel' ? vPainel() : S.aba === 'ini' ? vIni() : vFech();
+    var corpo = S.aba === 'dash' ? vDash() : S.aba === 'painel' ? vPainel() : S.aba === 'ini' ? vIni() : vFech();
     var foco = document.activeElement && document.activeElement.getAttribute && document.activeElement.getAttribute('data-f') === 'q';
     S.host.innerHTML = '<div class="okr">' + vTopo() + corpo + '</div>' + vModal();
     if (foco) { var q = S.host.querySelector('[data-f="q"]'); if (q) { q.focus(); q.setSelectionRange(q.value.length, q.value.length); } }
@@ -470,6 +555,15 @@
     '.okr-chip{display:inline-block;padding:2px 9px;border-radius:10px;font-size:11px;font-weight:700}.okr-ic{border:1px solid #EADDE0;background:#fff;color:#8B3A42;border-radius:7px;width:28px;height:28px;cursor:pointer;font-size:14px}.okr-ic:hover{border-color:#8B3A42}' +
     '.okr-fcs{display:flex;flex-wrap:wrap;gap:10px;margin:10px 0}.okr-fc{width:280px;cursor:pointer;padding:12px 14px}.okr-fc.on{outline:2px solid #8B3A42}.okr-fc b{display:block;color:#5E2A30}.okr-fc small,.okr-fc span{display:block;font-size:12px;color:#8A7A78;margin-top:3px}' +
     '.okr-ov{position:fixed;inset:0;background:rgba(58,42,46,.5);z-index:9000;display:flex;align-items:center;justify-content:center;padding:16px}.okr-md{background:#fff;border-radius:14px;width:560px;max-width:100%;max-height:92vh;display:flex;flex-direction:column;overflow:hidden;font-family:Montserrat,sans-serif;color:#3A2A2E}.okr-mh{background:#5E2A30;color:#fff;padding:12px 16px;display:flex;justify-content:space-between;align-items:center;font-family:"Montserrat Alternates",Montserrat,sans-serif}.okr-x{background:none;border:0;color:#fff;font-size:22px;cursor:pointer}.okr-mb{padding:14px 16px;overflow-y:auto;font-size:13px}.okr-md select,.okr-md input,.okr-md textarea{font:inherit;font-size:13px;padding:6px 9px;border:1px solid #C99AA0;border-radius:6px;width:100%;background:#fff}.okr-f{display:block;margin-bottom:10px}.okr-f span{display:block;font-size:11px;font-weight:700;color:#8A7A78;margin-bottom:3px;text-transform:uppercase;letter-spacing:.3px}.okr-mf{display:flex;gap:8px;padding:12px 16px;border-top:1px solid #EADDE0}' +
+    '.okr-hero{display:grid;grid-template-columns:minmax(300px,1.1fr) minmax(300px,1.4fr) minmax(250px,1fr);gap:10px;margin-bottom:6px}.okr-hc{background:#fff;border:1px solid #EADDE0;border-radius:14px;padding:14px 16px}.okr-ring{display:flex;gap:14px;align-items:center}.okr-ring b{display:block;font-family:"Montserrat Alternates",Montserrat,sans-serif;color:#5E2A30;font-size:15px;margin-bottom:4px}.okr-ring span{display:block;font-size:11.5px;color:#8A7A78;margin-top:3px}' +
+    '.okr-nums{display:grid;grid-template-columns:repeat(3,1fr);gap:12px 8px;align-content:center}.okr-nums b{display:block;font-family:"Montserrat Alternates",Montserrat,sans-serif;font-size:28px;line-height:1.1}.okr-nums b small{font-size:13px;color:#8A7A78;font-weight:400}.okr-nums span{font-size:11.5px;color:#8A7A78}' +
+    '.okr-don{display:flex;gap:10px;align-items:center}.okr-leg span{display:block;font-size:12px;margin:3px 0}.okr-leg i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px}' +
+    '.okr-inds2{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px}.okr-ic2{background:#fff;border:1px solid #EADDE0;border-radius:12px;padding:12px 14px;cursor:pointer}.okr-ic2:hover{box-shadow:0 2px 8px rgba(94,42,48,.18)}.okr-t2{display:block;font-size:11.5px;color:#8A7A78;line-height:1.3;min-height:30px}.okr-ic2 b{display:block;font-family:"Montserrat Alternates",Montserrat,sans-serif;font-size:24px;color:#5E2A30;margin:2px 0}.okr-ic2 small{display:block;font-size:11px;color:#8A7A78}.okr-ic2 em{font-style:normal;font-size:11.5px;font-weight:700}' +
+    '.okr-bul{position:relative;height:10px;background:#EBD9DB;border-radius:6px;margin:7px 0 4px}.okr-bul i{display:block;height:100%;border-radius:6px}.okr-bul u{position:absolute;top:-3px;bottom:-3px;width:3px;background:#3A2A2E;border-radius:2px;text-decoration:none}' +
+    '.okr-two{display:grid;grid-template-columns:1fr 1fr;gap:12px}.okr-pad{padding:12px 14px}.okr-ar{margin-bottom:12px}.okr-ar>div:first-child{display:flex;justify-content:space-between;font-size:13px}.okr-ar>div:first-child span{font-weight:700;color:#8B3A42}.okr-ar small{color:#8A7A78;font-size:11px}.okr-stack.sm{height:8px;margin:4px 0 3px}' +
+    '.okr-sem{display:inline-block;width:16px;height:16px;border-radius:50%}' +
+    '.okr-evo{display:flex;gap:14px;align-items:flex-end;flex-wrap:wrap}.okr-ev1{width:150px;text-align:center}.okr-col{height:130px;background:#F5EFEA;border-radius:8px;display:flex;align-items:flex-end;overflow:hidden}.okr-col i{display:block;width:100%;background:#C99AA0}.okr-ev1.hoje .okr-col i{background:#8B3A42}.okr-ev1 b{display:block;font-family:"Montserrat Alternates",Montserrat,sans-serif;font-size:20px;color:#5E2A30;margin-top:4px}.okr-ev1 span{display:block;font-size:12px;font-weight:600}.okr-ev1 small{display:block;font-size:10.5px;color:#8A7A78}' +
+    '@media(max-width:900px){.okr-hero,.okr-two{grid-template-columns:1fr}}' +
     '@media(max-width:700px){.okr-ind{width:100%}.okr-fil input{min-width:0;width:100%}}';
 
   function css() { if (document.getElementById('okr-css')) return; var s = document.createElement('style'); s.id = 'okr-css'; s.textContent = CSS; document.head.appendChild(s); }
