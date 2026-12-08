@@ -74,7 +74,9 @@ const LISTS = {
       { name: 'recebimento', type: 'text' },     // Fase 3 — forma de recebimento (Boleto/Crédito em conta/NF)
       { name: 'valorFechamento', type: 'number' },// Fase 3 — valor de fechamento da venda (redução vs proposta)
       { name: 'empresaId', type: 'text' },       // Fase C — vínculo com Empresas_Comercial (id do item)
+      // 08/12/2026 -- Leo: card com 2+ servicos nao salvava ("Falha ao salvar"): a coluna servicosJson ficou de LINHA UNICA (255 chars) no SharePoint (confirmado em /api/diag) e o JSON passa disso. Solucao igual a tarefasJson2/histEventosJson: coluna NOVA multi-linha (servicosJson2). A tela continua usando o nome `servicosJson`; toFields/fromFields (abaixo) e crud.js redirecionam por baixo dos panos. servicosJson fica so como fallback de LEITURA.
       { name: 'servicosJson', type: 'text', long: true },    // Fase C — múltiplos serviços da oportunidade (JSON: cód/escopo/tipo/mensal/meses/valor)
+      { name: 'servicosJson2', type: 'text', long: true },
       // 21/08/2026 — quando a tela de Cadastro cria N oportunidades de uma vez (um clique, "+
       // adicionar serviço", mesma empresa/contato/consultor), todas ganham o MESMO grupoNegociacaoId
       // pra sinalizar "vieram do mesmo lançamento" — cada uma continua sendo uma oportunidade normal,
@@ -471,7 +473,10 @@ function toFields(kind, rec) {
     // frontend/registro de entrada -- nunca mais grava na coluna obs2 (que parou de ser
     // reconhecida pelo Graph), sempre redireciona pra obs3 por baixo dos panos.
     if (kind === 'leads' && name === 'obs') continue;
-    let v = (kind === 'leads' && name === 'observacoesLead') ? rec.obs : rec[name];
+    if (kind === 'leads' && name === 'servicosJson') continue; // 08/12/2026 -- grava so em servicosJson2
+    let v = (kind === 'leads' && name === 'observacoesLead') ? rec.obs
+      : (kind === 'leads' && name === 'servicosJson2') ? (rec.servicosJson !== undefined && rec.servicosJson !== null ? rec.servicosJson : rec.servicosJson2)
+      : rec[name];
     if (v === null || v === undefined) continue; // omite nulos (Graph rejeita null em Number)
     fields[name] = _upCli(name, v);
   }
@@ -493,6 +498,9 @@ function fromFields(kind, fields) {
       : (out.obs2 !== null && out.obs2 !== undefined && out.obs2 !== '') ? out.obs2
       : out.obs;
     delete out.obs2; delete out.obs3; delete out.observacoesLead;
+    // 08/12/2026 -- servicosJson2 (multi-linha) e a coluna viva; servicosJson (255 chars) so como fallback de leitura.
+    if (out.servicosJson2 !== null && out.servicosJson2 !== undefined && out.servicosJson2 !== '') out.servicosJson = out.servicosJson2;
+    delete out.servicosJson2;
   }
   return out;
 }

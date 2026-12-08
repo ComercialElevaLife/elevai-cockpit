@@ -147,7 +147,8 @@ async function doUpdate(context, req, kind, listId, itemId, patchFields) {
     // 21/09/2026 -- CORRECAO DEFINITIVA: obs3 (e antes obs2) nunca existiram de fato --
     // SharePoint mutilava o nome interno a cada tentativa de criacao (ver schema.js).
     // observacoesLead e a coluna real confirmada via /api/diag.
-    const key = (kind === 'leads' && k === 'obs') ? 'observacoesLead' : k;
+    // 08/12/2026 -- servicosJson (linha unica, 255 chars) estourava com 2+ servicos; a tela continua mandando `servicosJson`, o servidor grava em servicosJson2 (multi-linha). Ver schema.js.
+    const key = (kind === 'leads' && k === 'obs') ? 'observacoesLead' : (kind === 'leads' && k === 'servicosJson') ? 'servicosJson2' : k;
     if (allowed.has(key) && v !== undefined) fields[key] = (v === null ? '' : v);
   }
   fields.alteradoEm = new Date().toISOString();
