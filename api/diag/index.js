@@ -50,6 +50,8 @@ module.exports = async function (context, req) {
             .filter(c => /^_x0/i.test(c.name))
             .map(c => ({ id: c.id, name: c.name, columnGroup: c.columnGroup }));
           out.lists[def.displayName].total_fantasmas = out.lists[def.displayName].colunas_fantasma.length;
+// 08/12/2026 -- diagnostico (Leo/Claude): tipo real (linha unica x multi-linha) das colunas que guardam JSON, para investigar "Graph PATCH invalidRequest" ao salvar oportunidade com 2 servicos.
+out.lists[def.displayName].colunas_json = all.filter(c => /^(servicosJson|tarefasJson2?|histEventosJson|historicoJson)$/.test(c.name)).map(c => ({ name: c.name, text: c.text }));
         } catch (e) {
           out.lists[def.displayName].colunas_obs_erro = String(e.message || e);
         }
