@@ -269,14 +269,15 @@ function build(c,marks){
     if (status === 'enviado') { f.enviadoEm = agora; f.enviadoPor = st.user || ''; }
     return f;
   }
-  function gravar(status) {
+  function gravar(status, semConfirmar, extra) {
     if (!st.d || !st.d.leadId) { alert('Abra o comunicado de uma venda antes.'); return; }
     var c = cfg();
     if (!c.cli) { alert('Informe o nome do cliente antes de gravar.'); return; }
-    if (status === 'enviado') {
+    if (status === 'enviado' && !semConfirmar) {
       if (!confirm('Marcar este e-mail como ENVIADO?\n\nIsso só registra no histórico do contrato (quando e por quem). O e-mail em si você envia pelo Outlook.')) return;
     }
     var f = camposGravar(c, status), p;
+    if (extra && extra.enviadoEm) f.enviadoEm = extra.enviadoEm;
     if (st.rowId) { p = api('PATCH', { id: st.rowId, fields: f }); }
     else { f.criadoEm = new Date().toISOString(); f.criadoPor = st.user || ''; p = api('POST', f); }
     p.then(function (j) {
@@ -302,6 +303,34 @@ function build(c,marks){
     if (g('bv-quick')) g('bv-quick').checked = !!c.quick;
     setv('bv-rep', c.rep); setv('bv-cal', c.cal); setv('bv-sig', c.sig); setv('bv-tel', c.tel);
     st.rowId = r.__id; desenhar(); toastBV('Rascunho aberto.');
+  }
+
+  /* ---------- envio pelo Cockpit (Graph sendMail, a partir da caixa do Léo) ---------- */
+  var enviando = false;
+  function enviar(teste) {
+    if (enviando) return;
+    if (!st.d || !st.d.leadId) { alert('Abra o comunicado de uma venda antes.'); return; }
+    var c = cfg(), d = destinatarios(c);
+    var vazios = (build(c, true).match(/class="f"/g) || []).length;
+    if (!teste) {
+      if (vazios) { alert('Ainda há ' + vazios + ' campo(s) em amarelo sem preencher no e-mail. Preencha tudo (ou faça um teste) antes de enviar ao cliente.'); return; }
+      if (!c.fce && !c.fte) { alert('Informe o e-mail de pelo menos um ponto focal do cliente.'); return; }
+      if (!confirm('ENVIAR AO CLIENTE agora, pelo Cockpit, a partir da sua caixa?\n\nPara: ' + d.para + '\nCc: ' + d.cc + '\nAssunto: ' + d.assunto + '\n\nDepois de enviado não dá para desfazer.')) return;
+    } else if (!confirm('Enviar um TESTE só para você (' + MAIL_LEO + ')?\n\nAssunto: [TESTE] ' + d.assunto)) return;
+    enviando = true;
+    ['bv-teste', 'bv-envcli'].forEach(function (i) { var e = g(i); if (e) e.disabled = true; });
+    toastBV(teste ? 'Enviando teste...' : 'Enviando...');
+    fetch('/api/boasvindas-enviar', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ teste: teste, assunto: d.assunto, para: teste ? '' : d.para, cc: teste ? '' : d.cc, html: build(c, false) }) })
+      .then(function (r) { return r.json().then(function (j) { j.__status = r.status; return j; }); })
+      .then(function (j) {
+        if (!j || !j.ok) { toastBV('Não foi enviado: ' + ((j && j.error) || 'erro do servidor')); alert('O e-mail NÃO foi enviado.\n\n' + ((j && j.error) || 'Erro do servidor.')); return; }
+        if (teste) { toastBV('Teste enviado para ' + MAIL_LEO + ' ✓'); return; }
+        toastBV('E-mail enviado ao cliente ✓');
+        gravar('enviado', true, { enviadoEm: j.enviadoEm });
+      })
+      .catch(function () { toastBV('Não consegui enviar agora. Nada foi enviado.'); })
+      .then(function () { enviando = false; ['bv-teste', 'bv-envcli'].forEach(function (i) { var e = g(i); if (e) e.disabled = false; }); });
   }
 
   /* ---------- copiar (HTML rico para o Outlook) ---------- */
@@ -356,7 +385,7 @@ function build(c,marks){
       '<div class="bvp"><h4>4. Assinatura</h4><label>Assinar como</label><select id="bv-sig"><option>Leonardo Scaccabarozzi</option><option selected>Leonardo</option><option>Léo</option></select><label>Telefone</label><input id="bv-tel" placeholder="(11) 00000-0000"></div>' +
       '</div><div>' +
       '<div class="bvp" style="position:sticky;top:0;z-index:3"><button class="btn" id="bv-copiar">Copiar e-mail</button> <button class="btn gh" id="bv-assunto">Copiar assunto</button> <button class="btn gh" id="bv-rasc">Salvar rascunho</button> <button class="btn gh" id="bv-env">Marcar como enviado</button> ' +
-      '<button class="btn gh" disabled title="Fica disponível quando o TI liberar a permissão Mail.Send do Microsoft 365">Enviar pelo Cockpit (aguarda o TI)</button></div>' +
+      '<button class="btn gh" id="bv-teste" title="Envia o e-mail só para você, com [TESTE] no assunto, para conferir no Outlook">Enviar teste para mim</button> <button class="btn" id="bv-envcli" title="Envia o e-mail ao cliente pelo Cockpit, a partir da sua caixa">Enviar ao cliente pelo Cockpit</button></div>' +
       '<div class="bvp"><h4>Destinatários e assunto sugeridos</h4><div class="bvd" id="bv-dest"></div><div style="margin-top:6px"><button class="btn gh" id="bv-cpara">Copiar Para</button> <button class="btn gh" id="bv-ccc">Copiar Cc</button></div></div>' +
       '<div id="bv-pvbox"><div id="bv-pv"></div></div>' +
       '<div class="bvp" style="margin-top:10px"><h4>Histórico deste contrato</h4><div id="bv-hist"></div></div>' +
@@ -375,6 +404,8 @@ function build(c,marks){
     g('bv-ccc').onclick = function () { copiarTexto(destinatarios(cfg()).cc, 'Cópia (Cc) copiada.'); };
     g('bv-rasc').onclick = function () { gravar('rascunho'); };
     g('bv-env').onclick = function () { gravar('enviado'); };
+    g('bv-teste').onclick = function () { enviar(true); };
+    g('bv-envcli').onclick = function () { enviar(false); };
     g('bv-hist').addEventListener('click', function (ev) { var a = ev.target.closest ? ev.target.closest('[data-bv-abrir]') : null; if (a) { ev.preventDefault(); abrirRascunho(a.getAttribute('data-bv-abrir')); } });
   }
 
