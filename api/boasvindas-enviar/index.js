@@ -57,6 +57,7 @@ module.exports = async function (context, req) {
     const ruim = todos.filter(a => !RE_MAIL.test(a));
     if (ruim.length) { context.res = json(400, { ok: false, error: 'Endereço inválido: ' + ruim.join(', ') }); return; }
     const im = embutirImagens(html0);
+    if (/src="data:/i.test(im.html)) { context.res = json(400, { ok: false, error: 'Há uma imagem em formato não suportado (use PNG ou JPG na logo do cliente). Nada foi enviado.' }); return; }
     const rec = a => ({ emailAddress: { address: a } });
     const msg = {
       message: {

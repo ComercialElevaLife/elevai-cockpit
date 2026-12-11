@@ -346,6 +346,27 @@ function build(c,marks){
   }
   function copiarTexto(t, msg) { if (navigator.clipboard) navigator.clipboard.writeText(t).then(function () { toastBV(msg); }, function () { toastBV('Não consegui copiar.'); }); }
 
+  /* Logo do cliente: qualquer formato (PNG, JPG, WebP, SVG...) vira PNG pequeno, que o Outlook exibe de forma confiável. */
+  function logoParaPng(file, cb) {
+    var fr = new FileReader();
+    fr.onerror = function () { alert('Não consegui ler o arquivo da logo.'); };
+    fr.onload = function () {
+      var img = new Image();
+      img.onload = function () {
+        try {
+          var w = img.naturalWidth || 300, h = img.naturalHeight || 100, k = Math.min(1, 480 / w, 136 / h);
+          var cw = Math.max(1, Math.round(w * k)), ch = Math.max(1, Math.round(h * k));
+          var cv = document.createElement('canvas'); cv.width = cw; cv.height = ch;
+          var cx = cv.getContext('2d'); cx.drawImage(img, 0, 0, cw, ch);
+          cb(cv.toDataURL('image/png'));
+        } catch (e) { alert('Não consegui converter a logo. Tente um arquivo PNG ou JPG.'); }
+      };
+      img.onerror = function () { alert('Esse arquivo não parece uma imagem válida. Tente PNG ou JPG.'); };
+      img.src = fr.result;
+    };
+    fr.readAsDataURL(file);
+  }
+
   /* ---------- janela ---------- */
   var CSS = '#ov-bv{z-index:70}#ov-bv .bvw{display:grid;grid-template-columns:380px 1fr;gap:16px}@media(max-width:980px){#ov-bv .bvw{grid-template-columns:1fr}}' +
     '#ov-bv .bvp{background:#fff;border:1px solid #EADDE0;border-radius:10px;padding:12px 14px;margin-bottom:10px}#ov-bv .bvp h4{margin:0 0 6px;font-size:13px;color:#5E2A30}' +
@@ -397,7 +418,7 @@ function build(c,marks){
     g('bv-x').onclick = function () { o.classList.remove('on'); };
     g('bv-svc').addEventListener('change', function () { montarCampos(); desenhar(); });
     Array.prototype.forEach.call(o.querySelectorAll('input:not([type=file]),select,textarea'), function (e) { e.addEventListener('input', desenhar); e.addEventListener('change', desenhar); });
-    g('bv-logo').addEventListener('change', function (ev) { var f = ev.target.files[0]; if (!f) { cliLogoData = ''; desenhar(); return; } var fr = new FileReader(); fr.onload = function () { cliLogoData = fr.result; desenhar(); }; fr.readAsDataURL(f); });
+    g('bv-logo').addEventListener('change', function (ev) { var f = ev.target.files[0]; if (!f) { cliLogoData = ''; desenhar(); return; } logoParaPng(f, function (url) { cliLogoData = url; desenhar(); }); });
     g('bv-copiar').onclick = copiarEmail;
     g('bv-assunto').onclick = function () { copiarTexto(destinatarios(cfg()).assunto, 'Assunto copiado.'); };
     g('bv-cpara').onclick = function () { copiarTexto(destinatarios(cfg()).para, 'Destinatários (Para) copiados.'); };
