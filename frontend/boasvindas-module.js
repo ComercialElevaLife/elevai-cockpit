@@ -8,7 +8,7 @@ const TEAM={
  dhanilo:{n:'Dhanilo Cruz',e:'dhanilo@elevalife.com.br',p:'dhanilo'},
  cristiano:{n:'Cristiano Goulart',e:'cristiano@elevalife.com.br',p:'cristiano'},
  gisleiny:{n:'Gisleiny Ribeiro',e:'gisleiny@elevalife.com.br',p:'gisleiny',c:'Coord. de RH'},
- gabriele:{n:'Gabriele Paes',e:'gabrielepaes@elevalife.com.br',p:'gabriele',c:'Coord. de DP e Financeiro'},
+ gabriele:{n:'Gabriele Paes',e:'gabrielepaes@elevalife.com.br',p:'gabriele',c:'Coordenadora de Departamento Pessoal'},
  leonardo:{n:'Leonardo Scaccabarozzi',e:'leonardo@elevalife.com.br',p:'leonardo',c:'Executivo de Novos Negócios'},
  joao:{n:'João Barbosa',e:'joao@elevalife.com.br',p:'joao',c:'Co-founder e Diretor de Operações/Pessoas'},
  rafael:{n:'Rafael Piacenti',e:'rafael@elevalife.com.br',p:'rafael',c:'CEO e Diretor ADM/Financeiro'}};
@@ -45,8 +45,8 @@ function build(c,marks){
  const sauda=nomes.length?nomes.join(' e '):ph0('Nome do ponto focal');
  const area=AREAS[c.area],lider=TEAM[area.lider],first=(t)=>t.n.split(' ')[0];
  const isFisio=c.area==='fisio';
- const liderRole=(isFisio?'Coordenador de ':'Líder de ')+area.l;
- const focalW=isFisio?'o Coordenador':'o Líder da área';
+ const liderRole='Líder de '+area.l;
+ const focalW='o Líder da área';
  const W='#FFFFFF',BO='#8C3941',DP='#5F2A30',TX='#3D2A2D',TI='#ECD9DD',BG='#F4EFE9',MU='#6B474B',LN='#ECD9DD';
  const TF='font-family:Montserrat,Arial,sans-serif;font-weight:800;';
  const STY=`<style>@media only screen and (max-width:620px){.col{display:block!important;width:100%!important;padding:0 0 12px 0!important}.fl{width:100%!important}.hm{display:none!important}.k3{display:inline-block!important;width:33%!important}}</style>`;
@@ -101,7 +101,7 @@ function build(c,marks){
  // saudação
  h+=sec(`<div style="font-size:15px;line-height:23px;color:${TX};">Olá, ${sauda}!<br><br>Foi um prazer construir este contrato com vocês. Agora o time técnico entra em campo, animado para começar, e eu continuo por perto.<br><br>Reuni aqui quem vai cuidar de vocês, o nosso escopo, a implantação e o nosso DNA, para vocês terem tudo num só lugar.</div>`,'32px 40px 8px 40px');
  // time
- h+=sec(`${H2('Seu time ElevaLife')}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top:14px;"><tr>${teamCard(area.lider,liderRole,'Cuida da execução do trabalho')}${teamCard('gabriele','Departamento Pessoal','Cuida de cadastro e documentação',true)}</tr></table>`,'20px 40px 0 40px');
+ h+=sec(`${H2('Seu time ElevaLife')}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top:14px;"><tr>${teamCard(area.lider,liderRole,'Cuida da execução do trabalho')}${teamCard('gabriele','Coordenadora de Departamento Pessoal','Cuida de cadastro e documentação',true)}</tr></table>`,'20px 40px 0 40px');
  // escopo
  const kpiH=kp.length?`<tr><td style="padding:18px 20px;border-bottom:1px solid ${LN};"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>${kp.map(k=>`<td class="k3" width="${Math.floor(100/kp.length)}%" align="center" valign="top" style="font-size:12px;line-height:16px;color:${TX};"><div style="${TF}font-size:30px;line-height:36px;color:${BO};">${k[0]}</div>${k[1]}</td>`).join('')}</tr></table></td></tr>`:'';
  h+=`<tr><td style="padding:16px 24px 0 24px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="${W}" style="background:${W};border-radius:16px;overflow:hidden;"><tr><td bgcolor="${DP}" style="background:${DP};padding:20px;color:#FFFFFF;"><div style="font-size:11px;font-weight:bold;letter-spacing:2px;color:#F6DFE2;">ESCOPO CONTRATADO</div><div style="${TF}padding:4px 0 6px 0;font-size:22px;line-height:28px;">Nosso compromisso com vocês</div><div style="font-size:13px;line-height:20px;">${F(c.desc,'resumo do escopo fechado')}</div></td></tr>${kpiH}<tr><td style="padding:18px 20px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">${rows.map(r=>`<tr><td width="130" valign="top" style="padding:0 12px 8px 0;font-size:13px;line-height:19px;font-weight:bold;color:${BO};">${esc(r[0])}</td><td valign="top" style="padding:0 0 8px 0;font-size:13px;line-height:19px;color:${TX};">${r[1]}</td></tr>`).join('')}</table></td></tr></table></td></tr>`;
@@ -166,7 +166,8 @@ function build(c,marks){
       var qd = env ? r.enviadoEm : r.criadoEm;
       return '<div class="bvh"><b>' + (env ? 'Enviado' : 'Rascunho') + '</b> em ' + esc(quando(qd)) + ' · por ' + esc(quem || 'não informado') +
         '<br><span style="color:#8A7A78">Para: ' + esc(r.para || '—') + '</span>' +
-        (env ? '' : ' <a href="#" data-bv-abrir="' + esc(r.__id) + '">abrir este rascunho</a>') + '</div>';
+        (r.cc ? '<br><span style="color:#8A7A78">Cc: ' + esc(r.cc) + '</span>' : '') +
+        '<br><a href="#" data-bv-abrir="' + esc(r.__id) + '">' + (env ? 'ver, editar ou reenviar' : 'abrir este rascunho') + '</a></div>';
     }).join('');
   }
 
@@ -181,13 +182,16 @@ function build(c,marks){
       svcId: sv.id, svc: sv.id === 'out' ? val('bv-svcNome') : sv.n, mod: val('bv-mod'), area: val('bv-area'),
       campos: campos, extras: extras, desc: val('bv-desc'), uni: val('bv-uni'), ini: val('bv-ini'), fim: val('bv-fim'),
       kick: kick, kd: val('bv-kd'), kh: val('bv-kh'), kl: val('bv-kl'), kdReal: val('bv-kdReal'), resumoKick: val('bv-resumoKick'), quick: !!(g('bv-quick') || {}).checked,
-      rep: val('bv-rep') || MAIL_LEO, cal: val('bv-cal'), sig: val('bv-sig'), tel: val('bv-tel')
+      rep: val('bv-rep') || MAIL_LEO, cal: val('bv-cal'), sig: val('bv-sig'), tel: val('bv-tel'),
+      paraEd: val('bv-pe'), ccEd: val('bv-ce')
     };
   }
   function destinatarios(c) {
     var area = AREAS[c.area] || AREAS.ergonomia, l = TEAM[area.lider];
     var para = [c.fce, c.fte].filter(Boolean).join('; ') || '[e-mails dos pontos focais do cliente]';
     var cc = [l.e, TEAM.gisleiny.e, TEAM.gabriele.e, TEAM.joao.e, TEAM.rafael.e].join('; ');
+    if (c.paraEd) para = c.paraEd;
+    if (c.ccEd) cc = c.ccEd;
     var assunto = 'Começou! Boas-vindas à ElevaLife | ' + (c.svc || '[serviço]') + ' | ' + (c.cli || '[CLIENTE]');
     return { para: para, cc: cc, assunto: assunto };
   }
@@ -278,6 +282,7 @@ function build(c,marks){
     }
     var f = camposGravar(c, status), p;
     if (extra && extra.enviadoEm) f.enviadoEm = extra.enviadoEm;
+    if (extra && extra.para != null) { f.para = extra.para; f.cc = extra.cc || ''; }
     if (st.rowId) { p = api('PATCH', { id: st.rowId, fields: f }); }
     else { f.criadoEm = new Date().toISOString(); f.criadoPor = st.user || ''; p = api('POST', f); }
     p.then(function (j) {
@@ -302,35 +307,44 @@ function build(c,marks){
     setv('bv-kd', c.kd); setv('bv-kh', c.kh); setv('bv-kl', c.kl); setv('bv-kdReal', c.kdReal); setv('bv-resumoKick', c.resumoKick);
     if (g('bv-quick')) g('bv-quick').checked = !!c.quick;
     setv('bv-rep', c.rep); setv('bv-cal', c.cal); setv('bv-sig', c.sig); setv('bv-tel', c.tel);
-    st.rowId = r.__id; desenhar(); toastBV('Rascunho aberto.');
+    setv('bv-pe', c.paraEd); setv('bv-ce', c.ccEd);
+    cliLogoData = ''; setv('bv-logo', '');
+    // e-mail já enviado: o registro original fica intacto; novo envio vira um novo registro
+    st.rowId = (r.status === 'enviado') ? null : r.__id;
+    desenhar();
+    toastBV(r.status === 'enviado' ? 'E-mail aberto. Confira os destinatários; a logo do cliente não fica guardada, carregue de novo se precisar.' : 'Rascunho aberto.');
   }
 
   /* ---------- envio pelo Cockpit (Graph sendMail, a partir da caixa do Léo) ---------- */
   var enviando = false;
-  function enviar(teste) {
+  function enviar(modo) {
+    var teste = (modo === true), interno = (modo === 'interno');
     if (enviando) return;
     if (!st.d || !st.d.leadId) { alert('Abra o comunicado de uma venda antes.'); return; }
     var c = cfg(), d = destinatarios(c);
+    var paraEnv = interno ? d.cc : d.para, ccEnv = interno ? '' : d.cc;
     var vazios = (build(c, true).match(/class="f"/g) || []).length;
     if (!teste) {
       if (vazios) { alert('Ainda há ' + vazios + ' campo(s) em amarelo sem preencher no e-mail. Preencha tudo (ou faça um teste) antes de enviar ao cliente.'); return; }
-      if (!c.fce && !c.fte) { alert('Informe o e-mail de pelo menos um ponto focal do cliente.'); return; }
-      if (!confirm('ENVIAR AO CLIENTE agora, pelo Cockpit, a partir da sua caixa?\n\nPara: ' + d.para + '\nCc: ' + d.cc + '\nAssunto: ' + d.assunto + '\n\nDepois de enviado não dá para desfazer.')) return;
+      if (!interno && /^\[/.test(d.para)) { alert('Informe o e-mail de pelo menos um ponto focal do cliente.'); return; }
+      if (interno) {
+        if (!confirm('REENVIAR SÓ AO TIME INTERNO (o cliente NÃO recebe).\n\nPara: ' + paraEnv + '\nAssunto: ' + d.assunto + '\n\nDepois de enviado não dá para desfazer.')) return;
+      } else if (!confirm('ENVIAR AO CLIENTE agora, pelo Cockpit, a partir da sua caixa?\n\nPara: ' + d.para + '\nCc: ' + d.cc + '\nAssunto: ' + d.assunto + '\n\nDepois de enviado não dá para desfazer.')) return;
     } else if (!confirm('Enviar um TESTE só para você (' + MAIL_LEO + ')?\n\nAssunto: [TESTE] ' + d.assunto)) return;
     enviando = true;
-    ['bv-teste', 'bv-envcli'].forEach(function (i) { var e = g(i); if (e) e.disabled = true; });
+    ['bv-teste', 'bv-envcli', 'bv-interno'].forEach(function (i) { var e = g(i); if (e) e.disabled = true; });
     toastBV(teste ? 'Enviando teste...' : 'Enviando...');
     fetch('/api/boasvindas-enviar', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ teste: teste, assunto: d.assunto, para: teste ? '' : d.para, cc: teste ? '' : d.cc, html: build(c, false) }) })
+      body: JSON.stringify({ teste: teste, assunto: d.assunto, para: teste ? '' : paraEnv, cc: teste ? '' : ccEnv, html: build(c, false) }) })
       .then(function (r) { return r.json().then(function (j) { j.__status = r.status; return j; }); })
       .then(function (j) {
         if (!j || !j.ok) { toastBV('Não foi enviado: ' + ((j && j.error) || 'erro do servidor')); alert('O e-mail NÃO foi enviado.\n\n' + ((j && j.error) || 'Erro do servidor.')); return; }
         if (teste) { toastBV('Teste enviado para ' + MAIL_LEO + ' ✓'); return; }
-        toastBV('E-mail enviado ao cliente ✓');
-        gravar('enviado', true, { enviadoEm: j.enviadoEm });
+        toastBV(interno ? 'E-mail enviado ao time interno ✓' : 'E-mail enviado ao cliente ✓');
+        gravar('enviado', true, { enviadoEm: j.enviadoEm, para: paraEnv, cc: ccEnv });
       })
       .catch(function () { toastBV('Não consegui enviar agora. Nada foi enviado.'); })
-      .then(function () { enviando = false; ['bv-teste', 'bv-envcli'].forEach(function (i) { var e = g(i); if (e) e.disabled = false; }); });
+      .then(function () { enviando = false; ['bv-teste', 'bv-envcli', 'bv-interno'].forEach(function (i) { var e = g(i); if (e) e.disabled = false; }); });
   }
 
   /* ---------- copiar (HTML rico para o Outlook) ---------- */
@@ -406,8 +420,9 @@ function build(c,marks){
       '<div class="bvp"><h4>4. Assinatura</h4><label>Assinar como</label><select id="bv-sig"><option>Leonardo Scaccabarozzi</option><option selected>Leonardo</option><option>Léo</option></select><label>Telefone</label><input id="bv-tel" placeholder="(11) 00000-0000"></div>' +
       '</div><div>' +
       '<div class="bvp" style="position:sticky;top:0;z-index:3"><button class="btn" id="bv-copiar">Copiar e-mail</button> <button class="btn gh" id="bv-assunto">Copiar assunto</button> <button class="btn gh" id="bv-rasc">Salvar rascunho</button> <button class="btn gh" id="bv-env">Marcar como enviado</button> ' +
-      '<button class="btn gh" id="bv-teste" title="Envia o e-mail só para você, com [TESTE] no assunto, para conferir no Outlook">Enviar teste para mim</button> <button class="btn" id="bv-envcli" title="Envia o e-mail ao cliente pelo Cockpit, a partir da sua caixa">Enviar ao cliente pelo Cockpit</button></div>' +
-      '<div class="bvp"><h4>Destinatários e assunto sugeridos</h4><div class="bvd" id="bv-dest"></div><div style="margin-top:6px"><button class="btn gh" id="bv-cpara">Copiar Para</button> <button class="btn gh" id="bv-ccc">Copiar Cc</button></div></div>' +
+      '<button class="btn gh" id="bv-teste" title="Envia o e-mail só para você, com [TESTE] no assunto, para conferir no Outlook">Enviar teste para mim</button> <button class="btn" id="bv-envcli" title="Envia o e-mail ao cliente pelo Cockpit, a partir da sua caixa">Enviar ao cliente pelo Cockpit</button> <button class="btn gh" id="bv-interno" title="Reenvia o mesmo e-mail só para o time interno (a lista do Cc); o cliente não recebe">Reenviar só ao time interno</button></div>' +
+      '<div class="bvp"><h4>Destinatários e assunto sugeridos</h4><div class="bvd" id="bv-dest"></div>' +
+      '<label>Para (opcional: preencha só para trocar o automático)</label><input id="bv-pe" placeholder="e-mails separados por ponto e vírgula"><label>Cc (opcional: preencha só para trocar o automático)</label><input id="bv-ce" placeholder="e-mails separados por ponto e vírgula"><div style="margin-top:6px"><button class="btn gh" id="bv-cpara">Copiar Para</button> <button class="btn gh" id="bv-ccc">Copiar Cc</button></div></div>' +
       '<div id="bv-pvbox"><div id="bv-pv"></div></div>' +
       '<div class="bvp" style="margin-top:10px"><h4>Histórico deste contrato</h4><div id="bv-hist"></div></div>' +
       '<div class="hint">Campos em amarelo ainda estão vazios e saem entre colchetes. Ao colar no Outlook, preencha ou apague o que sobrar. Valores e investimento nunca entram neste e-mail.</div>' +
@@ -427,6 +442,7 @@ function build(c,marks){
     g('bv-env').onclick = function () { gravar('enviado'); };
     g('bv-teste').onclick = function () { enviar(true); };
     g('bv-envcli').onclick = function () { enviar(false); };
+    g('bv-interno').onclick = function () { enviar('interno'); };
     g('bv-hist').addEventListener('click', function (ev) { var a = ev.target.closest ? ev.target.closest('[data-bv-abrir]') : null; if (a) { ev.preventDefault(); abrirRascunho(a.getAttribute('data-bv-abrir')); } });
   }
 
@@ -439,7 +455,7 @@ function build(c,marks){
       var S = store(), raw = null;
       try { raw = ((S && S.leads) || []).filter(function (x) { return String(x.__id || x.id) === String(d.leadId) || String(x.spid || '') === String(d.leadId); })[0] || null; } catch (e) {}
       st.raw = raw;
-      ['bv-fc', 'bv-ft', 'bv-fce', 'bv-fte', 'bv-extras', 'bv-fim', 'bv-kd', 'bv-kh', 'bv-kl', 'bv-kdReal', 'bv-resumoKick', 'bv-cal', 'bv-tel'].forEach(function (i) { setv(i, ''); });
+      ['bv-fc', 'bv-ft', 'bv-fce', 'bv-fte', 'bv-extras', 'bv-fim', 'bv-kd', 'bv-kh', 'bv-kl', 'bv-kdReal', 'bv-resumoKick', 'bv-cal', 'bv-tel', 'bv-pe', 'bv-ce'].forEach(function (i) { setv(i, ''); });
       var r0 = document.querySelector('input[name=bv-kick][value=agendar]'); if (r0) r0.checked = true;
       if (g('bv-quick')) g('bv-quick').checked = false;
       prefill(); desenhar();
