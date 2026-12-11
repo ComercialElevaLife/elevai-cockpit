@@ -324,6 +324,28 @@ const LISTS = {
       { name: 'alteradoPor', type: 'text' },
     ],
   },
+  // --- Boas-vindas (11/12/2026, Léo): histórico do e-mail de boas-vindas (marco zero) de cada contrato.
+  // Guarda rascunho/enviado, quando, para quem e por quem. NUNCA guarda valor/investimento do contrato.
+  boasvindas: {
+    displayName: 'Boasvindas_Comercial',
+    titleFrom: 'cliente',
+    columns: [
+      { name: 'leadId', type: 'text' },
+      { name: 'cliente', type: 'text' },
+      { name: 'situacao', type: 'text' },     // agendar / realizado / nao
+      { name: 'status', type: 'text' },       // rascunho / enviado
+      { name: 'assunto', type: 'text' },
+      { name: 'para', type: 'text', long: true },
+      { name: 'cc', type: 'text', long: true },
+      { name: 'config', type: 'text', long: true },  // campos do formulário (JSON, sem a logo do cliente)
+      { name: 'criadoEm', type: 'text' },
+      { name: 'criadoPor', type: 'text' },
+      { name: 'enviadoEm', type: 'text' },
+      { name: 'enviadoPor', type: 'text' },
+      { name: 'alteradoEm', type: 'text' },
+      { name: 'alteradoPor', type: 'text' },
+    ],
+  },
   // --- Campanhas (10/11/2026, Léo): "sala de espera" da prospecção (LinkedIn etc.). Lista PRÓPRIA e separada de
   // Contatos/Leads de propósito (Leads já é larga e o SharePoint tem histórico de coluna fantasma em lista cheia).
   // O contato só vira lead (status LEAD no Kanban, Fonte LinkedIn) quando o usuário clica "Promover ao Kanban".
