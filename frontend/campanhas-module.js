@@ -311,14 +311,36 @@ function envioHoje(linhas) { var cs = S.f.conta ? [S.f.conta] : CONTAS.concat(li
     var escopo = S.f.conta ? 'Conta ' + esc(S.f.conta) : 'Contas ' + CONTAS.join(' e ');
     var topo = '<div class="dsh-topo"><div><small>ElevaLife · Novas Receitas</small><h3>Prospecção no LinkedIn</h3><span>' + escopo + ' · posição em ' + br(h) + '/' + h.slice(0, 4) + (fmTexto() ? ' · filtros: ' + esc(fmTexto()) : '') + '</span></div>' +
       '<button class="dsh-btn" data-pres="1">' + (S.pres ? '✕ Sair da apresentação' : '⛶ Apresentar em tela cheia') + '</button></div>';
-    function heroi(titulo, valor, sub, barra) { return '<div class="dsh-hero"><span>' + titulo + '</span><b>' + valor + '</b>' + (barra != null ? '<div class="dsh-bar"><i style="width:' + barra + '%"></i></div>' : '') + '<small>' + sub + '</small></div>'; }
+    function heroi(titulo, valor, perc, rotulo, sub) {
+      var w = parseInt(perc, 10) || 0;
+      return '<div class="dsh-hero"><span>' + titulo + '</span><div class="dsh-num"><b>' + valor + '</b><u>' + perc + '<em>' + rotulo + '</em></u></div><div class="dsh-bar"><i style="width:' + Math.min(100, w) + '%"></i></div><small>' + sub + '</small></div>';
+    }
+    /* 17/12/2026 (Léo): percentuais e leitura analítica no topo. Aceite = aceitos ÷ convites enviados (mesma base do quadro por conta). */
+    var conecL = linhas.filter(function (x) { return ['Conectado', 'Em conversa', 'Qualificado'].indexOf(x.it.estado) > -1; });
+    var comMsg = conecL.filter(function (x) { return Object.keys(diasMsg(eventos(x.it).filter(function (e) { return fmData(e.ts); }))).length > 0; }).length;
+    var semMsg = conec - comMsg;
     var herois = '<div class="dsh-heros">' +
-      heroi('Empresas-alvo alcançadas', al.alc + ' <em>de ' + al.total + '</em>', pct(al.alc, al.total) + ' das empresas TARGET já têm contato' + (al.aConf ? ' <mark class="warn">lista em validação</mark>' : ''), al.total ? Math.round(al.alc * 100 / al.total) : 0) +
-      heroi('Convites enviados', tot.convites, '<mark class="ok">' + tot.aceitos + ' aceitos</mark> <mark class="warn">' + tot.pendentes + ' pendentes</mark> <mark>' + tot.retirados + ' retirados</mark>' + (tot.semDesfecho ? ' <mark>' + tot.semDesfecho + ' sem desfecho</mark>' : '')) +
-      heroi('Mensagens enviadas', tot.msgs, 'agradecimentos, retomadas e follow-ups · ' + msg7 + ' nos últimos 7 dias') +
-      heroi('Pessoas que responderam', resp, pct(resp, conec) + ' dos ' + conec + ' conectados') + '</div>';
+      heroi('Empresas-alvo alcançadas', al.alc + ' <i>de ' + al.total + '</i>', pct(al.alc, al.total), 'com contato', al.aConf ? '<mark class="warn">lista em validação</mark>' : (al.total - al.alc) + ' ainda sem contato') +
+      heroi('Convites enviados', tot.convites, pct(tot.aceitos, tot.convites), 'aceitos', '<mark class="ok">' + tot.aceitos + ' aceitos · ' + pct(tot.aceitos, tot.convites) + '</mark> <mark class="warn">' + tot.pendentes + ' pendentes · ' + pct(tot.pendentes, tot.convites) + '</mark> <mark>' + tot.retirados + ' retirados · ' + pct(tot.retirados, tot.convites) + '</mark>' + (tot.semDesfecho ? ' <mark>' + tot.semDesfecho + ' sem desfecho · ' + pct(tot.semDesfecho, tot.convites) + '</mark>' : '')) +
+      heroi('Mensagens enviadas', tot.msgs, pct(comMsg, conec), 'dos conectados', comMsg + ' de ' + conec + ' conectados já receberam mensagem · ' + msg7 + ' nos últimos 7 dias') +
+      heroi('Pessoas que responderam', resp, pct(resp, conec), 'dos conectados', resp + ' de ' + conec + ' conectados') + '</div>';
+
+    var frases = [];
+    if (tot.convites) frases.push(['Conexão', '<b>' + pct(tot.aceitos, tot.convites) + '</b> dos convites viraram conexão (' + tot.aceitos + ' de ' + tot.convites + '). ' + tot.retirados + ' (' + pct(tot.retirados, tot.convites) + ') foram retirados sem aceite.']);
+    if (conec) frases.push(['Conversa', '<b>' + semMsg + '</b> conectados (' + pct(semMsg, conec) + ') ainda não têm mensagem registrada. Responderam ' + resp + ' (' + pct(resp, conec) + ').']);
+    var fTopo = FM();
+    if (!fTopo.mes && !fTopo.semana && fTopo.preset !== '90' && fTopo.preset !== 'custom') {
+      var jan = function (lista, ini, fim) { return lista.filter(function (e) { var d = difDias(h, e.d); return d >= ini && d <= fim; }).length; };
+      var comp = function (lista) { var a = jan(lista, 0, 6), b = jan(lista, 7, 13); return '<b>' + a + '</b>' + (b ? ' (' + (a >= b ? '+' : '−') + Math.abs(Math.round((a - b) * 100 / b)) + '%)' : ''); };
+      frases.push(['Últimos 7 dias', 'Convites ' + comp(evs.filter(function (e) { return e.t === 'Convite enviado'; })) + ', mensagens ' + comp(msgs) + ', curtidas e comentários ' + comp(evs.filter(function (e) { return e.t === 'Interação'; })) + ', contra os 7 dias anteriores.']);
+    }
+    var fups = evs.filter(function (e) { return e.t === 'Follow-up'; }).length;
+    frases.push(['Onde agir', '<b>' + atr + '</b> ações com prazo vencido e ' + (fups ? fups + ' follow-ups registrados.' : 'nenhum follow-up registrado.')]);
+    if (!S.f.conta) frases.push(['Por conta', 'Aceite: ' + CONTAS.map(function (c) { var s = statsConta(c); return esc(c) + ' <b>' + pct(s.aceitos, s.convites) + '</b>' + (s.pendentes ? ' (' + s.pendentes + ' pendentes)' : ''); }).join(' · ') + '.']);
+    var analise = '<div class="dsh-box dsh-analise"><h4>Leitura analítica</h4>' + frases.map(function (f) { return '<p><span>' + f[0] + '</span><q>' + f[1] + '</q></p>'; }).join('') + '</div>';
+
     var faixa = '<div class="dsh-faixa">' +
-      [[conv.length ? pct(acei.length, conv.length) : '—', 'Taxa de aceite', acei.length + ' de ' + conv.length + ' convites com data'], [media, 'Tempo até o aceite', 'média'], [tot.curtidas, 'Curtidas e reações', 'em publicações'], [tot.comentarios, 'Comentários', 'publicados']]
+      [[pct(tot.aceitos, tot.convites), 'Taxa de aceite', tot.aceitos + ' de ' + tot.convites + ' convites'], [media, 'Tempo até o aceite', 'média'], [tot.curtidas, 'Curtidas e reações', 'em publicações'], [tot.comentarios, 'Comentários', 'publicados']]
         .map(function (c) { return '<div><b>' + c[0] + '</b><span>' + c[1] + '</span><small>' + c[2] + '</small></div>'; }).join('') + '</div>';
 
     var etapas = [['Na base', n, 'contatos mapeados'], ['Abordados', abord, 'saíram da fila'], ['Conectados', conec, 'na rede'], ['Responderam', resp, 'abriram conversa'], ['Pediram conversa/material', inte, 'interesse declarado'], ['Promovidos ao Kanban', qual, 'viraram lead pelo botão']];
@@ -331,7 +353,7 @@ function envioHoje(linhas) { var cs = S.f.conta ? [S.f.conta] : CONTAS.concat(li
     var st = cols.map(function (c) { return statsConta(c); }); if (!S.f.conta) st.push(tot);
     var metricas = [['Contatos na base', 'base'], ['Convites enviados', 'convites'], ['aceitos', 'aceitos', 1], ['pendentes', 'pendentes', 1], ['retirados (30 dias sem aceite)', 'retirados', 1], ['sem desfecho identificado', 'semDesfecho', 1], ['Mensagens enviadas', 'msgs'], ['Respostas', 'resp'], ['Curtidas e reações', 'curtidas'], ['Comentários', 'comentarios']];
     var porConta = '<table class="dsh-t"><tr><th>Atividade por conta</th>' + cols.map(function (c) { return '<th>' + esc(c) + '</th>'; }).join('') + (S.f.conta ? '' : '<th>Total</th>') + '</tr>' +
-      metricas.map(function (m) { return '<tr' + (m[2] ? ' class="sub"' : '') + '><td>' + m[0] + '</td>' + st.map(function (s) { return '<td>' + s[m[1]] + '</td>'; }).join('') + '</tr>'; }).join('') + '</table>';
+      metricas.map(function (m) { return '<tr' + (m[2] ? ' class="sub"' : '') + '><td>' + m[0] + '</td>' + st.map(function (s) { return '<td>' + s[m[1]] + (m[2] && s.convites ? ' <small class="dsh-pc">' + pct(s[m[1]], s.convites) + '</small>' : '') + '</td>'; }).join('') + '</tr>'; }).join('') + '</table>';
 
     var ritmo = [
       [convHoje + ' de ' + (S.f.conta ? LIMITE_DIA : LIMITE_DIA * CONTAS.length), 'convites hoje (limite ' + LIMITE_DIA + ' por dia útil, por conta)'], [conv7, 'convites nos últimos 7 dias (referência ~100/semana)'],
@@ -351,11 +373,11 @@ function envioHoje(linhas) { var cs = S.f.conta ? [S.f.conta] : CONTAS.concat(li
       '<div class="cmp-card"><table>' + cab.replace('Grupo', 'Campanha') + grupo(linhas, function (i) { return i.campanha; }) + '</table></div>' +
       '<div class="cmp-card"><table>' + cab.replace('Grupo', 'Lista de origem') + grupo(linhas, function (i) { return i.listaOrigem; }) + '</table></div></details>';
 
-    return '<div class="dsh">' + topo + herois + faixa +
+    return '<div class="dsh">' + topo + herois + analise + faixa +
       '<div class="dsh-duas"><div class="dsh-box"><h4>Funil da prospecção</h4>' + funil + '</div><div class="dsh-box dsh-semp">' + porConta + '</div></div>' +
       '<div class="dsh-box"><h4>Evolução por semana</h4><div style="overflow:auto"><table class="dsh-t"><tr><th>Atividade registrada</th>' + janelas.map(function (j) { return '<th>' + j[2] + '</th>'; }).join('') + '</tr>' + ativ + '</table></div></div>' +
       '<div class="dsh-box"><h4>Ritmo e pendências</h4><div class="cmp-kpis" style="margin:0">' + ritmo + '</div></div>' +
-      '<p class="dsh-nota"><b>Como ler:</b> convites, mensagens, curtidas e comentários somam tudo o que foi registrado no S.I.G.E., inclusive de contatos que depois foram para a lixeira. Funil, taxa de aceite e pendências consideram só os contatos ativos. "Conectados" inclui quem já era conexão antes da campanha.</p>' +
+      '<p class="dsh-nota"><b>Como ler:</b> convites, mensagens, curtidas e comentários somam tudo o que foi registrado no S.I.G.E., inclusive de contatos que depois foram para a lixeira. Taxa de aceite é aceitos dividido por convites enviados. Funil e pendências consideram só os contatos ativos. "Conectados" inclui quem já era conexão antes da campanha.</p>' +
       detalhe + '</div>';
   }
 
@@ -382,8 +404,10 @@ function envioHoje(linhas) { var cs = S.f.conta ? [S.f.conta] : CONTAS.concat(li
     '.dsh{display:flex;flex-direction:column;gap:14px;max-width:1280px;margin:0 auto}.dsh-topo{background:#5E2A30;color:#fff;border-radius:16px;padding:18px 22px;display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap}' +
     '.dsh-topo small{color:#C99AA0;text-transform:uppercase;letter-spacing:.08em;font-size:11px}.dsh-topo h3{margin:2px 0;font-family:"Montserrat Alternates",Montserrat,sans-serif;font-size:26px;color:#fff}.dsh-topo span{font-size:13px;color:#EBD9DB}' +
     '.dsh-btn{font:inherit;font-weight:600;font-size:13px;padding:10px 16px;border-radius:10px;border:1px solid #C99AA0;background:#fff;color:#5E2A30;cursor:pointer}' +
-    '.dsh-heros{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px}.dsh-hero{background:#fff;border:1px solid #EADDE0;border-top:5px solid #8B3A42;border-radius:14px;padding:14px 16px;display:flex;flex-direction:column;gap:6px}' +
+    '.dsh-heros{display:grid;grid-template-columns:repeat(auto-fit,minmax(215px,1fr));gap:12px}.dsh-hero{background:#fff;border:1px solid #EADDE0;border-top:5px solid #8B3A42;border-radius:14px;padding:14px 16px;display:flex;flex-direction:column;gap:6px}' +
     '.dsh-hero>span{font-size:12.5px;font-weight:600;color:#5E2A30}.dsh-hero>b{font-family:"Montserrat Alternates",Montserrat,sans-serif;font-size:44px;line-height:1.05;color:#8B3A42}.dsh-hero>b em{font-size:20px;font-style:normal;color:#8A7A78}.dsh-hero>small{font-size:12px}' +
+    '.dsh-num{display:flex;align-items:flex-end;justify-content:space-between;gap:8px}.dsh-num b{font-family:"Montserrat Alternates",Montserrat,sans-serif;font-size:40px;line-height:1.05;color:#8B3A42}.dsh-num b i{font-size:17px;font-style:normal;color:#8A7A78}.dsh-num u{text-decoration:none;text-align:right;font-family:"Montserrat Alternates",Montserrat,sans-serif;font-weight:700;font-size:26px;line-height:1;color:#5E2A30}.dsh-num u em{display:block;font-family:Montserrat,sans-serif;font-style:normal;font-weight:500;font-size:11px;color:#8A7A78;margin-top:3px}' +
+    '.dsh-analise p{display:grid;grid-template-columns:120px 1fr;gap:10px;margin:0;padding:8px 0;border-top:1px solid #EADDE0;font-size:13.5px;line-height:1.45}.dsh-analise p span{font-weight:700;color:#8B3A42}.dsh-analise q{quotes:none}.cmp .dsh-pc{display:inline;margin-left:4px;font-size:11px;font-weight:500}@media(max-width:700px){.dsh-analise p{grid-template-columns:1fr;gap:2px}}' +
     '.dsh-bar{background:#EBD9DB;height:8px;border-radius:5px;overflow:hidden}.dsh-bar i{display:block;height:100%;background:#8B3A42}.dsh mark{display:inline-block;background:#F5EFEA;color:#3A2A2E;border-radius:8px;padding:2px 8px;margin:2px 2px 0 0;font-weight:600}.dsh mark.ok{background:#E3F1EA;color:#2E7D5B}.dsh mark.warn{background:#FBEFDC;color:#8A5A10}' +
     '.dsh-faixa{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));background:#8B3A42;color:#fff;border-radius:14px;padding:6px}.dsh-faixa>div{padding:10px 14px;text-align:center}.dsh-faixa b{display:block;font-family:"Montserrat Alternates",Montserrat,sans-serif;font-size:26px}.dsh-faixa span{font-size:12.5px;font-weight:600}.cmp .dsh-faixa small{color:#EBD9DB;font-size:11px}' +
     '.dsh-duas{display:grid;grid-template-columns:repeat(auto-fit,minmax(430px,1fr));gap:14px;align-items:stretch}.dsh-box{background:#fff;border:1px solid #EADDE0;border-radius:14px;padding:14px 16px}.dsh-semp{overflow:auto}' +
