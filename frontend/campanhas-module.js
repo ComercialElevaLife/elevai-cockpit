@@ -242,10 +242,10 @@ function envioHoje(linhas) { var cs = S.f.conta ? [S.f.conta] : CONTAS.concat(li
     return r;
   }
   function alvos(linhas) {
-    var alvo = {}, total = 0, alc = {};
-    S.empresas.forEach(function (e) { if (classeEf(e) === 'TARGET') { alvo[String(e.__id)] = 1; total++; } });
+    var alvo = {}, total = 0, alc = {}, aConf = 0;
+    S.empresas.forEach(function (e) { if (classeEf(e) === 'TARGET') { alvo[String(e.__id)] = 1; total++; if (classeConf(e) !== 'confirmada') aConf++; } });
     linhas.forEach(function (x) { var e = x.c.emp; if (e && alvo[String(e.__id)]) alc[String(e.__id)] = 1; });
-    return { total: total, alc: Object.keys(alc).length };
+    return { total: total, alc: Object.keys(alc).length, aConf: aConf };
   }
   function htmlKpi(linhas) {
     var h = hoje(), n = linhas.length;
@@ -277,7 +277,7 @@ function envioHoje(linhas) { var cs = S.f.conta ? [S.f.conta] : CONTAS.concat(li
       '<button class="dsh-btn" data-pres="1">' + (S.pres ? '✕ Sair da apresentação' : '⛶ Apresentar em tela cheia') + '</button></div>';
     function heroi(titulo, valor, sub, barra) { return '<div class="dsh-hero"><span>' + titulo + '</span><b>' + valor + '</b>' + (barra != null ? '<div class="dsh-bar"><i style="width:' + barra + '%"></i></div>' : '') + '<small>' + sub + '</small></div>'; }
     var herois = '<div class="dsh-heros">' +
-      heroi('Empresas-alvo alcançadas', al.alc + ' <em>de ' + al.total + '</em>', pct(al.alc, al.total) + ' das empresas TARGET já têm contato', al.total ? Math.round(al.alc * 100 / al.total) : 0) +
+      heroi('Empresas-alvo alcançadas', al.alc + ' <em>de ' + al.total + '</em>', pct(al.alc, al.total) + ' das empresas TARGET já têm contato' + (al.aConf ? ' <mark class="warn">lista em validação</mark>' : ''), al.total ? Math.round(al.alc * 100 / al.total) : 0) +
       heroi('Convites enviados', tot.convites, '<mark class="ok">' + tot.aceitos + ' aceitos</mark> <mark class="warn">' + tot.pendentes + ' pendentes</mark> <mark>' + tot.retirados + ' retirados</mark>' + (tot.semDesfecho ? ' <mark>' + tot.semDesfecho + ' sem desfecho</mark>' : '')) +
       heroi('Mensagens enviadas', tot.msgs, 'agradecimentos, retomadas e follow-ups · ' + msg7 + ' nos últimos 7 dias') +
       heroi('Pessoas que responderam', resp, pct(resp, conec) + ' dos ' + conec + ' conectados') + '</div>';
