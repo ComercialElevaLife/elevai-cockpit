@@ -159,7 +159,8 @@ function envioHoje(linhas) { var cs = S.f.conta ? [S.f.conta] : CONTAS.concat(li
       var c = ult(['Convite enviado']); var base = c ? String(c.ts).slice(0, 10) : (it.dataConvite || '');
       r = base ? { txt: 'Aguardar aceite (retirar o convite se passar de 30 dias)', data: addDias(base, 30) } : { txt: 'Aguardar aceite', data: '' };
     } else if (est === 'Conectado') {
-      var msg = ult(['Agradecimento', 'Retomada']);
+      /* 17/12/2026 (Léo): parte da rotina grava o agradecimento como "Mensagem enviada"; sem isto a tela sugeria agradecer de novo */
+      var msg = ult(['Agradecimento', 'Retomada']) || ult(['Mensagem enviada', 'Mensagem']);
       if (!msg) { var ac = ult(['Aceite']); var d0 = ac ? String(ac.ts).slice(0, 10) : (it.dataAceite || ''); if (!d0) r = { txt: 'Enviar agradecimento', data: h }; else { var ini = addDU(d0, 1), fim = addDU(d0, 2); r = h > fim ? { txt: 'Janela do agradecimento vencida (24h a 48h terminou em ' + br(fim) + '): enviar hoje', data: fim } : { txt: 'Enviar agradecimento (janela de ' + br(ini) + ' a ' + br(fim) + ', 24h a 48h após o aceite)', data: ini }; } }
       else {
         var base0 = String(msg.ts).slice(0, 10), fu = ult(['Follow-up']), enc = ult(['Encerramento']), mat = ev.filter(function (e) { return e.tipo === 'Material enviado'; });
@@ -212,6 +213,40 @@ function envioHoje(linhas) { var cs = S.f.conta ? [S.f.conta] : CONTAS.concat(li
       return '<tr><td><b>' + esc(k) + '</b></td><td>' + n + '</td><td>' + abord + '</td><td>' + conec + '</td><td>' + resp + '</td><td>' + qual + '</td><td>' + nota + '</td></tr>';
     }).join('');
   }
+  /* 17/12/2026 (Léo): Dashboard de apresentação. Os totais de atividade (convites, mensagens, curtidas, comentários) consideram TODOS os contatos,
+     inclusive lixeira e inativos (a ação aconteceu); funil, taxa de aceite e pendências consideram só os contatos ativos. */
+  var MSG_TIPOS = ['Agradecimento', 'Mensagem enviada', 'Mensagem', 'Retomada', 'Follow-up', 'Encerramento', 'Material enviado'];
+  function diasMsg(ev) { var d = {}; ev.forEach(function (e) { if (MSG_TIPOS.indexOf(e.tipo) > -1) d[String(e.ts).slice(0, 10)] = e; }); return d; } /* 1 mensagem por contato por dia */
+  function statsConta(conta) {
+    var r = { base: 0, convites: 0, aceitos: 0, pendentes: 0, retirados: 0, semDesfecho: 0, msgs: 0, resp: 0, curtidas: 0, comentarios: 0 };
+    S.itens.forEach(function (it) {
+      if (conta && contaDe(it) !== conta) return;
+      var ev = eventos(it), ativo = !kbInat(it);
+      var tem = function (t) { return ev.some(function (e) { return e.tipo === t; }); };
+      if (ativo) { r.base++; if (it.respondeu === 'SIM') r.resp++; }
+      if (it.dataConvite || it.estado === 'Convite enviado' || tem('Convite enviado') || tem('Convite')) {
+        r.convites++;
+        if (it.estado === 'Convite enviado') r.pendentes++;
+        else if (it.dataAceite || tem('Aceite') || ['Conectado', 'Em conversa', 'Qualificado'].indexOf(it.estado) > -1) r.aceitos++;
+        else if (tem('Convite retirado') || ev.some(function (e) { return e.tipo === 'Convite' && /^convite retirado/i.test(e.texto || ''); })) r.retirados++;
+        else r.semDesfecho++;
+      }
+      r.msgs += Object.keys(diasMsg(ev)).length;
+      ev.forEach(function (e) {
+        if (e.tipo !== 'Interação') return;
+        var t = e.texto || '';
+        if (/^coment/i.test(t)) r.comentarios++;
+        else if (/rea[cç][aã]o|curti|gostei/i.test(t)) { var m = t.match(/(\d+) posts/i); r.curtidas += m ? Number(m[1]) : 1; } /* "Curtiu 2 posts" conta 2 */
+      });
+    });
+    return r;
+  }
+  function alvos(linhas) {
+    var alvo = {}, total = 0, alc = {};
+    S.empresas.forEach(function (e) { if (classeEf(e) === 'TARGET') { alvo[String(e.__id)] = 1; total++; } });
+    linhas.forEach(function (x) { var e = x.c.emp; if (e && alvo[String(e.__id)]) alc[String(e.__id)] = 1; });
+    return { total: total, alc: Object.keys(alc).length };
+  }
   function htmlKpi(linhas) {
     var h = hoje(), n = linhas.length;
     var abord = linhas.filter(function (x) { return (x.it.estado || 'Na fila') !== 'Na fila'; }).length;
@@ -219,45 +254,73 @@ function envioHoje(linhas) { var cs = S.f.conta ? [S.f.conta] : CONTAS.concat(li
     var resp = linhas.filter(function (x) { return x.it.respondeu === 'SIM'; }).length;
     var inte = linhas.filter(function (x) { return x.it.interesse === 'SIM'; }).length;
     var qual = linhas.filter(function (x) { return x.it.estado === 'Qualificado'; }).length;
-    var etapas = [['Na base', n], ['Abordados', abord], ['Conectados', conec], ['Responderam', resp], ['Pediram conversa/material', inte], ['Promovidos ao Kanban', qual]];
-    var funil = etapas.map(function (e, i) {
-      var w = n ? Math.max(3, Math.round(e[1] * 100 / n)) : 3;
-      return '<div class="cmp-fn"><span>' + e[0] + '</span><div class="cmp-fb"><i style="width:' + w + '%"></i></div><b>' + e[1] + '</b><small>' + (i ? pct(e[1], etapas[i - 1][1]) + ' da etapa anterior' : '') + '</small></div>';
-    }).join('');
     /* convites e aceites (só quem passou pelo convite): taxa e tempo até o aceite */
     var evs = []; linhas.forEach(function (x) { eventos(x.it).forEach(function (e) { evs.push({ t: e.tipo, d: String(e.ts).slice(0, 10), it: x.it }); }); });
+    var msgs = []; linhas.forEach(function (x) { var d = diasMsg(eventos(x.it)); Object.keys(d).forEach(function (k) { msgs.push({ d: k, texto: d[k].texto || '' }); }); });
     var conv = linhas.filter(function (x) { return !!x.it.dataConvite; });
     var acei = conv.filter(function (x) { return !!x.it.dataAceite; });
     var dias = acei.map(function (x) { return difDias(x.it.dataAceite, x.it.dataConvite); }).filter(function (d) { return d >= 0; });
     var media = dias.length ? (dias.reduce(function (a, b) { return a + b; }, 0) / dias.length).toFixed(1).replace('.', ',') + ' dias' : '—';
     var convHoje = evs.filter(function (e) { return e.t === 'Convite enviado' && e.d === h; }).length;
     var conv7 = evs.filter(function (e) { return e.t === 'Convite enviado' && difDias(h, e.d) >= 0 && difDias(h, e.d) < 7; }).length;
-    var pend = linhas.filter(function (x) { return x.it.estado === 'Convite enviado'; }).length;
+    var msg7 = msgs.filter(function (m) { return difDias(h, m.d) >= 0 && difDias(h, m.d) < 7; }).length;
     var atr = linhas.filter(function (x) { return x.p.nivel === 'bad'; }).length, hj = linhas.filter(function (x) { return x.p.nivel === 'warn'; }).length;
     var parados = linhas.filter(function (x) { var u = ultima(x.it); return ['Conectado', 'Convite enviado'].indexOf(x.it.estado) > -1 && u && difDias(h, String(u.ts).slice(0, 10)) > 15; }).length;
     var interHoje = evs.filter(function (e) { return e.t === 'Interação' && e.d === h; }).length;
     var inter7 = evs.filter(function (e) { return e.t === 'Interação' && difDias(h, e.d) >= 0 && difDias(h, e.d) < 7; }).length;
     var ab = { A: 0, B: 0 };
-    linhas.forEach(function (x) { eventos(x.it).forEach(function (e) { if (e.tipo === 'Agradecimento') { if (/vers[aã]o B/i.test(e.texto || '')) ab.B++; else if (/vers[aã]o A/i.test(e.texto || '')) ab.A++; } }); });
-    var cards = [
-      [convHoje + ' de ' + (S.f.conta ? LIMITE_DIA : LIMITE_DIA * CONTAS.length), 'convites hoje (limite ' + LIMITE_DIA + ' por dia útil, por conta)'],
-      [interHoje, 'interações hoje (curtidas e comentários)'], [inter7, 'interações nos últimos 7 dias'], [ab.A + ' A / ' + ab.B + ' B', 'agradecimentos por versão do teste A/B'], [conv7, 'convites nos últimos 7 dias (referência ~100/semana)'], [pend, 'convites pendentes'],
-      [conv.length ? pct(acei.length, conv.length) : '—', 'taxa de aceite (' + acei.length + ' de ' + conv.length + ' convites com data)'], [media, 'tempo médio até o aceite'],
-      [atr, 'ações com janela vencida'], [hj, 'ações para hoje'], [parados, 'sem interação há mais de 15 dias']
-    ].map(function (c) { return '<div class="cmp-kpi"><b>' + c[0] + '</b><span>' + c[1] + '</span></div>'; }).join('');
+    msgs.forEach(function (m) { if (/(vers[aã]o|modelo) B\b/i.test(m.texto)) ab.B++; else if (/(vers[aã]o|modelo) A\b/i.test(m.texto)) ab.A++; });
+
+    var tot = statsConta(S.f.conta), al = alvos(linhas);
+    var escopo = S.f.conta ? 'Conta ' + esc(S.f.conta) : 'Contas ' + CONTAS.join(' e ');
+    var topo = '<div class="dsh-topo"><div><small>ElevaLife · Novas Receitas</small><h3>Prospecção no LinkedIn</h3><span>' + escopo + ' · posição em ' + br(h) + '/' + h.slice(0, 4) + '</span></div>' +
+      '<button class="dsh-btn" data-pres="1">' + (S.pres ? '✕ Sair da apresentação' : '⛶ Apresentar em tela cheia') + '</button></div>';
+    function heroi(titulo, valor, sub, barra) { return '<div class="dsh-hero"><span>' + titulo + '</span><b>' + valor + '</b>' + (barra != null ? '<div class="dsh-bar"><i style="width:' + barra + '%"></i></div>' : '') + '<small>' + sub + '</small></div>'; }
+    var herois = '<div class="dsh-heros">' +
+      heroi('Empresas-alvo alcançadas', al.alc + ' <em>de ' + al.total + '</em>', pct(al.alc, al.total) + ' das empresas TARGET já têm contato', al.total ? Math.round(al.alc * 100 / al.total) : 0) +
+      heroi('Convites enviados', tot.convites, '<mark class="ok">' + tot.aceitos + ' aceitos</mark> <mark class="warn">' + tot.pendentes + ' pendentes</mark> <mark>' + tot.retirados + ' retirados</mark>' + (tot.semDesfecho ? ' <mark>' + tot.semDesfecho + ' sem desfecho</mark>' : '')) +
+      heroi('Mensagens enviadas', tot.msgs, 'agradecimentos, retomadas e follow-ups · ' + msg7 + ' nos últimos 7 dias') +
+      heroi('Pessoas que responderam', resp, pct(resp, conec) + ' dos ' + conec + ' conectados') + '</div>';
+    var faixa = '<div class="dsh-faixa">' +
+      [[conv.length ? pct(acei.length, conv.length) : '—', 'Taxa de aceite', acei.length + ' de ' + conv.length + ' convites com data'], [media, 'Tempo até o aceite', 'média'], [tot.curtidas, 'Curtidas e reações', 'em publicações'], [tot.comentarios, 'Comentários', 'publicados']]
+        .map(function (c) { return '<div><b>' + c[0] + '</b><span>' + c[1] + '</span><small>' + c[2] + '</small></div>'; }).join('') + '</div>';
+
+    var etapas = [['Na base', n, 'contatos mapeados'], ['Abordados', abord, 'saíram da fila'], ['Conectados', conec, 'na rede'], ['Responderam', resp, 'abriram conversa'], ['Pediram conversa/material', inte, 'interesse declarado'], ['Promovidos ao Kanban', qual, 'viraram lead pelo botão']];
+    var funil = etapas.map(function (e, i) {
+      var w = n && e[1] ? Math.max(2, Math.round(e[1] * 100 / n)) : 0;
+      return '<div class="dsh-fn"><span>' + e[0] + '<small>' + e[2] + '</small></span><div><i style="width:' + w + '%"></i></div><b>' + e[1] + '</b><small>' + (i && etapas[i - 1][1] ? pct(e[1], etapas[i - 1][1]) + ' da etapa anterior' : '') + '</small></div>';
+    }).join('');
+
+    var cols = S.f.conta ? [S.f.conta] : CONTAS;
+    var st = cols.map(function (c) { return statsConta(c); }); if (!S.f.conta) st.push(tot);
+    var metricas = [['Contatos na base', 'base'], ['Convites enviados', 'convites'], ['aceitos', 'aceitos', 1], ['pendentes', 'pendentes', 1], ['retirados (30 dias sem aceite)', 'retirados', 1], ['sem desfecho identificado', 'semDesfecho', 1], ['Mensagens enviadas', 'msgs'], ['Respostas', 'resp'], ['Curtidas e reações', 'curtidas'], ['Comentários', 'comentarios']];
+    var porConta = '<table class="dsh-t"><tr><th>Atividade por conta</th>' + cols.map(function (c) { return '<th>' + esc(c) + '</th>'; }).join('') + (S.f.conta ? '' : '<th>Total</th>') + '</tr>' +
+      metricas.map(function (m) { return '<tr' + (m[2] ? ' class="sub"' : '') + '><td>' + m[0] + '</td>' + st.map(function (s) { return '<td>' + s[m[1]] + '</td>'; }).join('') + '</tr>'; }).join('') + '</table>';
+
+    var ritmo = [
+      [convHoje + ' de ' + (S.f.conta ? LIMITE_DIA : LIMITE_DIA * CONTAS.length), 'convites hoje (limite ' + LIMITE_DIA + ' por dia útil, por conta)'], [conv7, 'convites nos últimos 7 dias (referência ~100/semana)'],
+      [interHoje, 'curtidas e comentários hoje'], [inter7, 'curtidas e comentários em 7 dias'], [ab.A + ' A / ' + ab.B + ' B', 'agradecimentos por versão do teste A/B'],
+      [atr, 'ações com prazo vencido', atr ? 'bad' : ''], [hj, 'ações para hoje', hj ? 'warn' : ''], [parados, 'sem interação há mais de 15 dias', parados ? 'warn' : '']
+    ].map(function (c) { return '<div class="cmp-kpi' + (c[2] ? ' dsh-' + c[2] : '') + '"><b>' + c[0] + '</b><span>' + c[1] + '</span></div>'; }).join('');
     /* atividade por semana (janelas de 7 dias terminando hoje) */
     var janelas = [[0, 6, 'Últimos 7 dias'], [7, 13, '8 a 14 dias'], [14, 20, '15 a 21 dias'], [21, 27, '22 a 28 dias']];
-    var tipos = ['Convite enviado', 'Aceite', 'Agradecimento', 'Interação', 'Retomada', 'Follow-up', 'Encerramento', 'Material enviado', 'Resposta recebida'];
-    var ativ = tipos.map(function (t) {
-      return '<tr><td><b>' + t + '</b></td>' + janelas.map(function (j) { return '<td>' + evs.filter(function (e) { var d = difDias(h, e.d); return e.t === t && d >= j[0] && d <= j[1]; }).length + '</td>'; }).join('') + '</tr>';
+    var linhasSem = [['Convites enviados', 'Convite enviado'], ['Aceites', 'Aceite'], ['Mensagens enviadas', null], ['Curtidas e comentários', 'Interação'], ['Respostas recebidas', 'Resposta recebida']];
+    var ativ = linhasSem.map(function (t) {
+      var base = t[1] ? evs.filter(function (e) { return e.t === t[1]; }) : msgs;
+      return '<tr><td>' + t[0] + '</td>' + janelas.map(function (j) { return '<td>' + base.filter(function (e) { var d = difDias(h, e.d); return d >= j[0] && d <= j[1]; }).length + '</td>'; }).join('') + '</tr>';
     }).join('');
     var cab = '<tr><th>Grupo</th><th>Contatos</th><th>Abordados</th><th>Conectados</th><th>Responderam</th><th>Promovidos</th><th>Nota média</th></tr>';
-    return '<div class="cmp-kpis">' + cards + '</div>' +
-      '<div class="cmp-card" style="padding:14px 16px;margin-bottom:14px"><h4>Funil da prospecção — ' + (S.f.conta ? 'conta ' + esc(S.f.conta) : 'todas as contas') + '</h4>' + funil + '<small>Conectados inclui quem já era conexão antes da campanha; a taxa de aceite considera só quem recebeu convite com data registrada.</small></div>' +
-      '<div class="cmp-card" style="margin-bottom:14px"><table><tr><th>Atividade registrada</th>' + janelas.map(function (j) { return '<th>' + j[2] + '</th>'; }).join('') + '</tr>' + ativ + '</table></div>' +
-      (S.f.conta ? '' : '<div class="cmp-card" style="margin-bottom:14px"><table>' + cab.replace('Grupo', 'Conta do LinkedIn') + grupo(linhas, function (i) { return contaDe(i); }) + '</table></div>') +
-      '<div class="cmp-card" style="margin-bottom:14px"><table>' + cab.replace('Grupo', 'Campanha') + grupo(linhas, function (i) { return i.campanha; }) + '</table></div>' +
-      '<div class="cmp-card"><table>' + cab.replace('Grupo', 'Lista de origem') + grupo(linhas, function (i) { return i.listaOrigem; }) + '</table></div>';
+    var detalhe = '<details class="dsh-det"' + (S.det ? ' open' : '') + '><summary data-det="1">Detalhe por campanha e lista de origem</summary>' +
+      (S.f.conta ? '' : '<div class="cmp-card"><table>' + cab.replace('Grupo', 'Conta do LinkedIn') + grupo(linhas, function (i) { return contaDe(i); }) + '</table></div>') +
+      '<div class="cmp-card"><table>' + cab.replace('Grupo', 'Campanha') + grupo(linhas, function (i) { return i.campanha; }) + '</table></div>' +
+      '<div class="cmp-card"><table>' + cab.replace('Grupo', 'Lista de origem') + grupo(linhas, function (i) { return i.listaOrigem; }) + '</table></div></details>';
+
+    return '<div class="dsh">' + topo + herois + faixa +
+      '<div class="dsh-duas"><div class="dsh-box"><h4>Funil da prospecção</h4>' + funil + '</div><div class="dsh-box dsh-semp">' + porConta + '</div></div>' +
+      '<div class="dsh-box"><h4>Evolução por semana</h4><div style="overflow:auto"><table class="dsh-t"><tr><th>Atividade registrada</th>' + janelas.map(function (j) { return '<th>' + j[2] + '</th>'; }).join('') + '</tr>' + ativ + '</table></div></div>' +
+      '<div class="dsh-box"><h4>Ritmo e pendências</h4><div class="cmp-kpis" style="margin:0">' + ritmo + '</div></div>' +
+      '<p class="dsh-nota"><b>Como ler:</b> convites, mensagens, curtidas e comentários somam tudo o que foi registrado no S.I.G.E., inclusive de contatos que depois foram para a lixeira. Funil, taxa de aceite e pendências consideram só os contatos ativos. "Conectados" inclui quem já era conexão antes da campanha.</p>' +
+      detalhe + '</div>';
   }
 
   /* ---------- tela ---------- */
@@ -278,7 +341,20 @@ function envioHoje(linhas) { var cs = S.f.conta ? [S.f.conta] : CONTAS.concat(li
     '.cmp-tabs{display:flex;gap:6px;margin-bottom:14px;border-bottom:1px solid #EADDE0}.cmp-tab{font:inherit;font-size:13px;font-weight:600;padding:8px 16px;border:1px solid transparent;border-bottom:none;border-radius:9px 9px 0 0;background:none;color:#8A7A78;cursor:pointer}.cmp-tab.on{background:#8B3A42;color:#fff}' +
     '.cmp-fn{display:grid;grid-template-columns:190px 1fr 44px 170px;gap:8px;align-items:center;margin:5px 0;font-size:12.5px}.cmp-fb{background:#F5EFEA;border-radius:6px;height:14px;overflow:hidden}.cmp-fb i{display:block;height:100%;background:#A34E56;border-radius:6px}.cmp-fn b{font-family:"Montserrat Alternates",Montserrat,sans-serif;color:#8B3A42}' +
     '.cmp h4{margin:0 0 8px;font-family:"Montserrat Alternates",Montserrat,sans-serif;color:#5E2A30;font-size:14px}.cmp-tl{margin:0 0 12px;padding:0;list-style:none;max-height:240px;overflow:auto}.cmp-tl li{border-left:3px solid #EBD9DB;padding:3px 0 6px 10px;font-size:12.5px}.cmp-tl li b{color:#5E2A30}.cmp-tag.neutro{background:#F5EFEA;color:#8A7A78}' +
-    '@media(max-width:700px){.cmp-fn{grid-template-columns:110px 1fr 36px}.cmp-fn small{display:none}}';
+    '@media(max-width:700px){.cmp-fn{grid-template-columns:110px 1fr 36px}.cmp-fn small{display:none}}' +
+    '.cmp-pres{position:fixed;inset:0;z-index:9998;background:#F5EFEA;overflow:auto;padding:18px 24px}.cmp-pres>.cmp-top,.cmp-pres>.cmp-tabs{display:none}' +
+    '.dsh{display:flex;flex-direction:column;gap:14px;max-width:1280px;margin:0 auto}.dsh-topo{background:#5E2A30;color:#fff;border-radius:16px;padding:18px 22px;display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap}' +
+    '.dsh-topo small{color:#C99AA0;text-transform:uppercase;letter-spacing:.08em;font-size:11px}.dsh-topo h3{margin:2px 0;font-family:"Montserrat Alternates",Montserrat,sans-serif;font-size:26px;color:#fff}.dsh-topo span{font-size:13px;color:#EBD9DB}' +
+    '.dsh-btn{font:inherit;font-weight:600;font-size:13px;padding:10px 16px;border-radius:10px;border:1px solid #C99AA0;background:#fff;color:#5E2A30;cursor:pointer}' +
+    '.dsh-heros{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px}.dsh-hero{background:#fff;border:1px solid #EADDE0;border-top:5px solid #8B3A42;border-radius:14px;padding:14px 16px;display:flex;flex-direction:column;gap:6px}' +
+    '.dsh-hero>span{font-size:12.5px;font-weight:600;color:#5E2A30}.dsh-hero>b{font-family:"Montserrat Alternates",Montserrat,sans-serif;font-size:44px;line-height:1.05;color:#8B3A42}.dsh-hero>b em{font-size:20px;font-style:normal;color:#8A7A78}.dsh-hero>small{font-size:12px}' +
+    '.dsh-bar{background:#EBD9DB;height:8px;border-radius:5px;overflow:hidden}.dsh-bar i{display:block;height:100%;background:#8B3A42}.dsh mark{display:inline-block;background:#F5EFEA;color:#3A2A2E;border-radius:8px;padding:2px 8px;margin:2px 2px 0 0;font-weight:600}.dsh mark.ok{background:#E3F1EA;color:#2E7D5B}.dsh mark.warn{background:#FBEFDC;color:#8A5A10}' +
+    '.dsh-faixa{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));background:#8B3A42;color:#fff;border-radius:14px;padding:6px}.dsh-faixa>div{padding:10px 14px;text-align:center}.dsh-faixa b{display:block;font-family:"Montserrat Alternates",Montserrat,sans-serif;font-size:26px}.dsh-faixa span{font-size:12.5px;font-weight:600}.cmp .dsh-faixa small{color:#EBD9DB;font-size:11px}' +
+    '.dsh-duas{display:grid;grid-template-columns:repeat(auto-fit,minmax(430px,1fr));gap:14px;align-items:stretch}.dsh-box{background:#fff;border:1px solid #EADDE0;border-radius:14px;padding:14px 16px}.dsh-semp{overflow:auto}' +
+    '.dsh-fn{display:grid;grid-template-columns:150px 1fr 46px 92px;gap:10px;align-items:center;margin:9px 0;font-size:13px}.dsh-fn>div{background:#F5EFEA;border-radius:8px;height:22px;overflow:hidden}.dsh-fn i{display:block;height:100%;background:#8B3A42;border-radius:8px}.dsh-fn>b{font-family:"Montserrat Alternates",Montserrat,sans-serif;font-size:18px;color:#8B3A42;text-align:right}.dsh-fn small{font-size:11px;line-height:1.2}' +
+    '.cmp table.dsh-t{font-size:13.5px}.cmp .dsh-t th:not(:first-child),.cmp .dsh-t td:not(:first-child){text-align:right;font-variant-numeric:tabular-nums}.cmp .dsh-t td{padding:7px 10px}.cmp .dsh-t tr.sub td{color:#8A7A78;font-size:12.5px;padding-top:4px;padding-bottom:4px}.cmp .dsh-t tr.sub td:first-child{padding-left:24px}.cmp .dsh-t th:last-child,.cmp .dsh-t td:last-child{font-weight:700}' +
+    '.cmp-kpi.dsh-bad{border-color:#B23A48}.cmp-kpi.dsh-bad b{color:#B23A48}.cmp-kpi.dsh-warn b{color:#C9822B}.cmp .dsh-nota{margin:0;font-size:12px;color:#8A7A78}.dsh-det summary{cursor:pointer;font-weight:600;color:#8B3A42;font-size:13px;padding:6px 0}.dsh-det .cmp-card{margin-bottom:12px}' +
+    '@media(max-width:700px){.cmp-pres{padding:10px}.dsh-duas{grid-template-columns:1fr}.dsh-fn{grid-template-columns:110px 1fr 40px}.dsh-fn>small{display:none}.dsh-hero>b{font-size:34px}}';
 
   function celUltima(it) {
     var u = ultima(it); if (!u) return '<small>sem registro</small>';
@@ -414,10 +490,10 @@ function envioHoje(linhas) { var cs = S.f.conta ? [S.f.conta] : CONTAS.concat(li
     var foraN = linhas.filter(function (x) { return !qualOk(x.c.qual) && ['Na fila', 'Convite enviado', 'Conectado'].indexOf(x.it.estado || 'Na fila') > -1 && x.it.respondeu !== 'SIM'; }).length;
 
     var contaBar = '<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:0 0 10px;font-size:12.5px;color:#8A7A78">Conta do LinkedIn:' + [['', 'Todas']].concat(CONTAS.map(function (c) { return [c, c]; })).map(function (p) { var n = S.itens.filter(function (i) { return !kbInat(i) && (!p[0] || contaDe(i) === p[0]); }).length; return '<button class="cmp-btn' + ((S.f.conta || '') === p[0] ? ' p' : '') + '" data-conta="' + esc(p[0]) + '">' + esc(p[1]) + (p[0] && p[0] === EU ? ' (você)' : '') + ' (' + n + ')</button>'; }).join('') + '</div>';
-var html = '<div class="cmp">' +
+var html = '<div class="cmp' + (S.pres && S.aba === 'kpi' ? ' cmp-pres' : '') + '">' +
       '<div class="cmp-top"><h2>Campanhas</h2><span style="flex:1"></span>' +
-      '<button class="cmp-btn" data-a="imp">Importar lista (CSV)</button><button class="cmp-btn p" data-a="novo">+ Novo contato</button></div>' +
-      contaBar + '<div class="cmp-tabs"><button class="cmp-tab' + (S.aba === 'op' ? ' on' : '') + '" data-aba="op">Operacional</button><button class="cmp-tab' + (S.aba === 'kpi' ? ' on' : '') + '" data-aba="kpi">Indicadores</button><button class="cmp-tab' + (S.aba === 'emp' ? ' on' : '') + '" data-aba="emp">Empresas target</button>' + (S.aba === 'op' ? '<span class="cmp-vis"><button class="cmp-btn' + (S.fil ? ' p' : '') + '" data-fil="1">Filtros' + (nFil ? ' (' + nFil + ')' : '') + '</button><button class="cmp-btn' + (S.sec === 'inativos' ? ' p' : '') + '" data-sec="inativos" title="Contatos inativados">Inativos (' + nIna + ')</button><button class="cmp-btn' + (S.sec === 'lixeira' ? ' p' : '') + '" data-sec="lixeira" title="Lixeira: mantida por 30 dias">Lixeira (' + nLix + ')</button><button class="cmp-btn' + (S.vis !== 'kanban' ? ' p' : '') + '" data-vis="lista">Lista</button><button class="cmp-btn' + (S.vis === 'kanban' ? ' p' : '') + '" data-vis="kanban">Kanban</button></span>' : '') + '</div>' +
+      '<button class="cmp-btn p" data-aba="kpi">📊 Dashboard LinkedIn</button><button class="cmp-btn" data-a="imp">Importar lista (CSV)</button><button class="cmp-btn p" data-a="novo">+ Novo contato</button></div>' +
+      contaBar + '<div class="cmp-tabs"><button class="cmp-tab' + (S.aba === 'op' ? ' on' : '') + '" data-aba="op">Operacional</button><button class="cmp-tab' + (S.aba === 'kpi' ? ' on' : '') + '" data-aba="kpi">📊 Dashboard</button><button class="cmp-tab' + (S.aba === 'emp' ? ' on' : '') + '" data-aba="emp">Empresas target</button>' + (S.aba === 'op' ? '<span class="cmp-vis"><button class="cmp-btn' + (S.fil ? ' p' : '') + '" data-fil="1">Filtros' + (nFil ? ' (' + nFil + ')' : '') + '</button><button class="cmp-btn' + (S.sec === 'inativos' ? ' p' : '') + '" data-sec="inativos" title="Contatos inativados">Inativos (' + nIna + ')</button><button class="cmp-btn' + (S.sec === 'lixeira' ? ' p' : '') + '" data-sec="lixeira" title="Lixeira: mantida por 30 dias">Lixeira (' + nLix + ')</button><button class="cmp-btn' + (S.vis !== 'kanban' ? ' p' : '') + '" data-vis="lista">Lista</button><button class="cmp-btn' + (S.vis === 'kanban' ? ' p' : '') + '" data-vis="kanban">Kanban</button></span>' : '') + '</div>' +
       (S.msg ? '<div class="cmp-msg">' + esc(S.msg) + '</div>' : '') +
       (S.aba === 'emp' ? empHtml() + '</div>' : S.aba === 'kpi' ? htmlKpi(linhas) + '</div>' : '<div class="cmp-kpis"><div class="cmp-kpi"><b>' + S.itens.filter(function (i) { return !S.f.conta || contaDe(i) === S.f.conta; }).length + '</b><span>contatos na tela</span></div>' +
       '<div class="cmp-kpi"><b>' + (cont['Convite enviado'] || 0) + '</b><span>convites pendentes</span></div>' +
@@ -797,6 +873,9 @@ var html = '<div class="cmp">' +
     h.querySelectorAll('[data-conta]').forEach(function (el) { el.addEventListener('click', function () { S.f.conta = el.dataset.conta; render(); }); });
 var cons = h.querySelector('[data-cons]'); if (cons) cons.addEventListener('input', function () { S.cons = cons.value; });
     h.querySelectorAll('[data-est]').forEach(function (el) { el.addEventListener('change', function () { salvar(el.dataset.est, { estado: el.value }); }); });
+    h.querySelectorAll('[data-pres]').forEach(function (el) { el.addEventListener('click', function () { S.pres = !S.pres; render(); }); });
+    h.querySelectorAll('[data-det]').forEach(function (el) { el.addEventListener('click', function () { S.det = !S.det; }); });
+    if (!S._esc) { S._esc = 1; document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && S.pres) { S.pres = false; render(); } }); }
     h.querySelectorAll('[data-aba]').forEach(function (el) { el.addEventListener('click', function () { S.aba = el.dataset.aba; render(); }); });
     h.querySelectorAll('[data-emp]').forEach(function (el) { el.addEventListener('click', function () { empDetalhe(el.dataset.emp); }); });
     h.querySelectorAll('[data-vinc]').forEach(function (el) { el.addEventListener('click', function () { vincular(); }); });
