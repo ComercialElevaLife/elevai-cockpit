@@ -558,20 +558,20 @@ td .up{color:var(--ok);font-weight:700}
 
   <div class="section-title">Funil comercial</div>
   <div class="kpis">
-    <div class="kpi"><div class="lbl">Leads</div><div class="val" id="k-leads">—</div><div class="chg" id="k-leads-c"></div></div>
-    <div class="kpi"><div class="lbl">Propostas enviadas</div><div class="val" id="k-props">—</div><div class="chg" id="k-props-c"></div></div>
-    <div class="kpi coral"><div class="lbl">Propostas por lead</div><div class="val" id="k-c1">—</div></div>
-    <div class="kpi coral"><div class="lbl">Conversão proposta → venda</div><div class="val" id="k-c2">—</div></div>
+    <div class="kpi"><div class="lbl">Leads que entraram</div><div class="val" id="k-leads">—</div><div class="chg" id="k-leads-c"></div></div>
+    <div class="kpi"><div class="lbl">Propostas enviadas (data do envio)</div><div class="val" id="k-props">—</div><div class="chg" id="k-props-c"></div></div>
+    <div class="kpi coral"><div class="lbl">Propostas por lead</div><div class="val" id="k-c1">—</div><div class="chg" style="font-size:11px;color:var(--mut)">propostas enviadas ÷ leads que entraram</div></div>
+    <div class="kpi coral"><div class="lbl">Conversão proposta → venda</div><div class="val" id="k-c2">—</div><div class="chg" id="k-c2-c" style="font-size:11px;color:var(--mut)"></div></div>
   </div>
   <div class="grid g2">
-    <div class="card"><h3>Funil do período</h3><div class="ch sm"><canvas id="ch-funil"></canvas></div><div class="hint">Clique numa etapa para listar os registros</div></div>
-    <div class="card"><h3>Leads e propostas por mês</h3><div class="ch sm"><canvas id="ch-mes"></canvas></div><div class="hint">Clique num ponto para ver os leads do mês</div></div>
+    <div class="card"><h3>Funil do período</h3><div class="ch sm"><canvas id="ch-funil"></canvas></div><div class="hint">Cada barra usa a sua data: leads pela entrada, propostas pelo envio, vendas pelo fechamento. Uma venda pode vir de um lead de outro mês. Clique numa etapa para listar os registros</div></div>
+    <div class="card"><h3>Leads e propostas por mês</h3><div class="ch sm"><canvas id="ch-mes"></canvas></div><div class="hint">Leads pela data de entrada; propostas pela data de envio. Clique num ponto para ver os leads do mês</div></div>
   </div>
 
-  <div class="section-title">Propostas por status</div>
+  <div class="section-title">Status atual dos leads que entraram no período</div>
   <div class="grid g2">
     <div class="card"><h3>Valor (R$) por status</h3><div class="ch sm"><canvas id="ch-status"></canvas></div><div class="hint">Clique numa barra para detalhar</div></div>
-    <div class="card"><h3>Resumo por status (quantidade e valor)</h3><div id="status-kpis" class="statusgrid"></div></div>
+    <div class="card"><h3>Resumo por status (quantidade e valor)</h3><div id="status-kpis" class="statusgrid"></div><div class="hint">Mostra o status de hoje dos cards que entraram no período. As vendas fechadas no período aparecem em "Vendas", mesmo que o card tenha entrado antes.</div></div>
   </div>
 
   <div class="section-title">Leads por dimensão</div>
@@ -2664,7 +2664,7 @@ class App {
     const soc=vend.filter(l=>String(l.origem||'').toUpperCase()==='SÓCIOS').reduce((s,l)=>s+vv(l),0);
     const nsoc=vendVal-soc;
     const mProp=1750000*n, mVend=333000*n, mSoc=133000*n, mNSoc=200000*n;
-    const conv=propVal?vendVal/propVal:0;
+    const conv=propVal?props.filter(l=>l.status==='VENDIDA').reduce((s,l)=>s+vv(l),0)/propVal:0;
     const cb=vend.filter(l=>l.valorFechamento!=null&&l.valorFechamento!==''&&(+l.valor>0));
     const desc=cb.length?cb.reduce((s,l)=>s+((+l.valor-(+l.valorFechamento||0))/(+l.valor)),0)/cb.length:0;
     const set=(id,val,meta)=>{const e=el(id);if(e)e.textContent=fmtBRLc(val);const c=el(id+'-c');if(c){c.textContent=fmtPct(meta?val/meta:0)+' da meta '+fmtBRLc(meta);c.className='chg '+((meta&&val>=meta*frac*0.95)?'pos':'neg');}};
@@ -2681,7 +2681,7 @@ class App {
        explícita, sem tentar adivinhar a origem de vendas anteriores a essa mudança. */
     const reat=vend.filter(l=>l.origemFunil==='REATIVADO');
     const reatVal=reat.reduce((s,l)=>s+vv(l),0);
-    const c=el('m-conv'); if(c)c.innerHTML=`${props.length} proposta(s) · ${vend.length} venda(s) · conversão proposta→venda (valor): <b>${fmtPct(conv)}</b> · desconto médio: <b>${fmtPct(desc)}</b>`
+    const c=el('m-conv'); if(c)c.innerHTML=`${props.length} proposta(s) · ${vend.length} venda(s) · conversão das propostas enviadas no período (valor): <b>${fmtPct(conv)}</b> · desconto médio: <b>${fmtPct(desc)}</b>`
       +(reat.length?` · via reativação: <b>${reat.length}</b> venda(s) (${fmtBRLc(reatVal)})`:'')
       +` · metas proporcionais a ${n} mês(es) do período`;
   }
@@ -2765,8 +2765,11 @@ class App {
     el('k-props-c').textContent=fmtBRLc(props.reduce((s,l)=>s+l.valor,0))+' propostos';
     el('k-leads-c').textContent=(typeof window._natInfo==='function')?(this._uniqEmpresas(fL.filter(l=>window._natInfo(l).k==='NOVA'))+' nova venda · '+this._uniqEmpresas(fL.filter(l=>window._natInfo(l).k==='UPSELL'))+' upsell · '+this._uniqEmpresas(fL.filter(l=>window._natInfo(l).k==='CROSS'))+' cross-sell'):(this._uniqEmpresas(fL.filter(l=>l.tc==='NOVO'))+' novos · '+this._uniqEmpresas(fL.filter(l=>l.tc==='ATUAL'))+' atuais');
     el('k-c1').textContent=nL?(nP/nL).toFixed(1).replace('.',',')+'×':'—';
-    el('k-c2').textContent=nP?fmtPct(nV/nP):'—';
-    this.mkChart('ch-funil',{type:'bar',data:{labels:['Leads','Propostas','Vendas'],datasets:[{data:[nL,nP,nV],backgroundColor:[AZ9+'DD',AZ+'DD',CO+'DD'],borderRadius:5}]},options:{indexAxis:'y',responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>{const i=c.dataIndex;const pct=i===0?'':i===1?(nL?' · '+(nP/nL).toFixed(1)+'× por lead':''):(nP?' · '+fmtPct(nV/nP)+' das propostas':'');return c.parsed.x+pct;}}}},scales:{x:{beginAtZero:true,ticks:{precision:0}}}}},
+    /* 17/12/2026 (Léo): conversão sobre as próprias propostas enviadas no período (antes dividia vendas do mês, de outros envios, pelas propostas do mês) */
+    const nVc=props.filter(l=>l.status==='VENDIDA').length;
+    el('k-c2').textContent=nP?fmtPct(nVc/nP):'—';
+    const c2c=el('k-c2-c'); if(c2c)c2c.textContent=nP?(nVc+' de '+nP+' propostas enviadas no período já viraram venda'):'';
+    this.mkChart('ch-funil',{type:'bar',data:{labels:['Leads (entrada)','Propostas (envio)','Vendas (fechamento)'],datasets:[{data:[nL,nP,nV],backgroundColor:[AZ9+'DD',AZ+'DD',CO+'DD'],borderRadius:5}]},options:{indexAxis:'y',responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>{const i=c.dataIndex;const pct=i===0?'':i===1?(nL?' · '+(nP/nL).toFixed(1)+'× por lead':''):' · fechadas no período';return c.parsed.x+pct;}}}},scales:{x:{beginAtZero:true,ticks:{precision:0}}}}},
       (elm)=>{ if(elm.index===0)this.showModal('Leads do período','Etapa 1 do funil',fL,LEAD_COLS);
         else if(elm.index===1)this.showModal('Propostas enviadas','Etapa 2 do funil',props,LEAD_COLS);
         else this.showModal('Vendas do período','Etapa 3 do funil',fV,VENDA_COLS);});
