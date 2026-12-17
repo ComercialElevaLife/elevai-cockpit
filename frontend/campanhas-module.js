@@ -198,6 +198,38 @@ function envioHoje(linhas) { var cs = S.f.conta ? [S.f.conta] : CONTAS.concat(li
     S.itens = rs[0]; S.empresas = rs[1]; S.contatos = rs[2]; S.leads = rs[3];
   }
 
+  /* ---------- filtros do menu lateral (17/12/2026, Léo) ----------
+     Empresa, ICP, Período e Consultor valem direto para o contato (consultor = dono da conta: Léo = LS, Rafael = RP).
+     Unidade, Serviço, Tipo, Categoria e Proposta valem pelos cards do CRM da empresa do contato. */
+  function FM() { try { return (window.sigeFiltros && window.sigeFiltros()) || {}; } catch (e) { return {}; } }
+  function fmN(s) { return norm(s).replace(/[.,]/g, ''); }
+  function fmData(d) { var f = FM(); if (!f.de && !f.ate) return true; d = String(d || '').slice(0, 10); if (!/^\d{4}-/.test(d)) return false; return (!f.de || d >= f.de) && (!f.ate || d <= f.ate); }
+  function fmPeriodo(it) { var f = FM(); if (!f.de && !f.ate) return true; var ev = eventos(it).filter(function (e) { return /^\d{4}-/.test(String(e.ts)); }); if (ev.length) return ev.some(function (e) { return fmData(e.ts); }); return !it.alteradoEm || fmData(it.alteradoEm); }
+  function fmEmpresa(e) { var f = FM(); if (f.cliente && fmN(e.cliente) !== fmN(f.cliente)) return false; if (f.icp && classeEf(e) !== 'ICP ' + f.icp && !leadsDaEmpresa({ empresaId: e.__id, empresaNome: e.cliente }, e).some(function (l) { return l.icp === f.icp; })) return false; return true; }
+  function fmDims(it) {
+    var f = FM(), emp = empresaDe(it);
+    if (f.cliente && fmN((emp && emp.cliente) || '') !== fmN(f.cliente) && fmN(it.empresaNome) !== fmN(f.cliente)) return false;
+    if (f.cons && f.cons.length && f.cons.indexOf(contaDe(it) === 'Rafael' ? 'RP' : 'LS') < 0) return false;
+    var porCard = f.unidade || (f.serv && f.serv.length) || f.tipo || f.tc || f.prop;
+    if (porCard || f.icp) {
+      var cards = leadsDaEmpresa(it, emp).filter(function (l) { return l.inativo !== 'SIM'; });
+      if (porCard && !cards.some(function (l) { return (!f.unidade || l.unidade === f.unidade) && (!(f.serv && f.serv.length) || f.serv.indexOf(l.serv) > -1) && (!f.tipo || l.tipo === f.tipo) && (!f.tc || l.tc === f.tc) && (!f.prop || l.prop === f.prop); })) return false;
+      if (f.icp && !(emp && classeEf(emp) === 'ICP ' + f.icp) && !cards.some(function (l) { return l.icp === f.icp; })) return false;
+    }
+    return true;
+  }
+  function fmOk(it) { return fmDims(it) && fmPeriodo(it); }
+  function fmTexto() {
+    var f = FM(), t = [], d = function (s) { return String(s).split('-').reverse().join('/'); };
+    if ((f.mes || f.semana || f.preset === '90' || f.preset === 'custom') && (f.de || f.ate)) t.push('período ' + d(f.de) + ' a ' + d(f.ate));
+    else if (f.ano && f.ano !== 'todos' && f.preset !== 'all') t.push('ano ' + f.ano);
+    if (f.cliente) t.push('empresa ' + f.cliente); if (f.unidade) t.push('unidade ' + f.unidade);
+    if (f.serv && f.serv.length) t.push('serviço ' + f.serv.join(', ')); if (f.icp) t.push('ICP ' + f.icp);
+    if (f.tc) t.push('categoria ' + f.tc); if (f.prop) t.push('proposta ' + f.prop); if (f.tipo) t.push(f.tipo === 'P' ? 'pontual' : 'recorrente');
+    if (f.cons && f.cons.length) t.push('consultor ' + f.cons.join(', '));
+    return t.join(' · ');
+  }
+
   /* ---------- indicadores (aba KPI) ---------- */
   function pct(a, b) { return b ? Math.round(a * 100 / b) + '%' : '—'; }
   function grupo(linhas, chaveFn) {
@@ -221,18 +253,22 @@ function envioHoje(linhas) { var cs = S.f.conta ? [S.f.conta] : CONTAS.concat(li
     var r = { base: 0, convites: 0, aceitos: 0, pendentes: 0, retirados: 0, semDesfecho: 0, msgs: 0, resp: 0, curtidas: 0, comentarios: 0 };
     S.itens.forEach(function (it) {
       if (conta && contaDe(it) !== conta) return;
+      if (!fmDims(it)) return;
       var ev = eventos(it), ativo = !kbInat(it);
       var tem = function (t) { return ev.some(function (e) { return e.tipo === t; }); };
-      if (ativo) { r.base++; if (it.respondeu === 'SIM') r.resp++; }
-      if (it.dataConvite || it.estado === 'Convite enviado' || tem('Convite enviado') || tem('Convite')) {
+      if (ativo && fmPeriodo(it)) { r.base++; if (it.respondeu === 'SIM') r.resp++; }
+      var env = ev.find(function (e) { return e.tipo === 'Convite enviado'; }) || ev.find(function (e) { return e.tipo === 'Convite' && !/^convite retirado/i.test(e.texto || ''); }) || ev.find(function (e) { return e.tipo === 'Convite'; });
+      var dtConv = String(it.dataConvite || (env && env.ts) || '');
+      if ((it.dataConvite || it.estado === 'Convite enviado' || tem('Convite enviado') || tem('Convite')) && (!/^\d{4}-/.test(dtConv) || fmData(dtConv))) {
         r.convites++;
         if (it.estado === 'Convite enviado') r.pendentes++;
         else if (it.dataAceite || tem('Aceite') || ['Conectado', 'Em conversa', 'Qualificado'].indexOf(it.estado) > -1) r.aceitos++;
         else if (tem('Convite retirado') || ev.some(function (e) { return e.tipo === 'Convite' && /^convite retirado/i.test(e.texto || ''); })) r.retirados++;
         else r.semDesfecho++;
       }
-      r.msgs += Object.keys(diasMsg(ev)).length;
-      ev.forEach(function (e) {
+      var noPeriodo = ev.filter(function (e) { return fmData(e.ts); });
+      r.msgs += Object.keys(diasMsg(noPeriodo)).length;
+      noPeriodo.forEach(function (e) {
         if (e.tipo !== 'Interação') return;
         var t = e.texto || '';
         if (/^coment/i.test(t)) r.comentarios++;
@@ -243,7 +279,7 @@ function envioHoje(linhas) { var cs = S.f.conta ? [S.f.conta] : CONTAS.concat(li
   }
   function alvos(linhas) {
     var alvo = {}, total = 0, alc = {}, aConf = 0;
-    S.empresas.forEach(function (e) { if (classeEf(e) === 'TARGET') { alvo[String(e.__id)] = 1; total++; if (classeConf(e) !== 'confirmada') aConf++; } });
+    S.empresas.forEach(function (e) { if (classeEf(e) === 'TARGET' && fmEmpresa(e)) { alvo[String(e.__id)] = 1; total++; if (classeConf(e) !== 'confirmada') aConf++; } });
     linhas.forEach(function (x) { var e = x.c.emp; if (e && alvo[String(e.__id)]) alc[String(e.__id)] = 1; });
     return { total: total, alc: Object.keys(alc).length, aConf: aConf };
   }
@@ -255,9 +291,9 @@ function envioHoje(linhas) { var cs = S.f.conta ? [S.f.conta] : CONTAS.concat(li
     var inte = linhas.filter(function (x) { return x.it.interesse === 'SIM'; }).length;
     var qual = linhas.filter(function (x) { return x.it.estado === 'Qualificado'; }).length;
     /* convites e aceites (só quem passou pelo convite): taxa e tempo até o aceite */
-    var evs = []; linhas.forEach(function (x) { eventos(x.it).forEach(function (e) { evs.push({ t: e.tipo, d: String(e.ts).slice(0, 10), it: x.it }); }); });
-    var msgs = []; linhas.forEach(function (x) { var d = diasMsg(eventos(x.it)); Object.keys(d).forEach(function (k) { msgs.push({ d: k, texto: d[k].texto || '' }); }); });
-    var conv = linhas.filter(function (x) { return !!x.it.dataConvite; });
+    var evs = []; linhas.forEach(function (x) { eventos(x.it).forEach(function (e) { if (fmData(e.ts)) evs.push({ t: e.tipo, d: String(e.ts).slice(0, 10), it: x.it }); }); });
+    var msgs = []; linhas.forEach(function (x) { var d = diasMsg(eventos(x.it).filter(function (e) { return fmData(e.ts); })); Object.keys(d).forEach(function (k) { msgs.push({ d: k, texto: d[k].texto || '' }); }); });
+    var conv = linhas.filter(function (x) { return !!x.it.dataConvite && (!/^\d{4}-/.test(String(x.it.dataConvite)) || fmData(x.it.dataConvite)); });
     var acei = conv.filter(function (x) { return !!x.it.dataAceite; });
     var dias = acei.map(function (x) { return difDias(x.it.dataAceite, x.it.dataConvite); }).filter(function (d) { return d >= 0; });
     var media = dias.length ? (dias.reduce(function (a, b) { return a + b; }, 0) / dias.length).toFixed(1).replace('.', ',') + ' dias' : '—';
@@ -273,7 +309,7 @@ function envioHoje(linhas) { var cs = S.f.conta ? [S.f.conta] : CONTAS.concat(li
 
     var tot = statsConta(S.f.conta), al = alvos(linhas);
     var escopo = S.f.conta ? 'Conta ' + esc(S.f.conta) : 'Contas ' + CONTAS.join(' e ');
-    var topo = '<div class="dsh-topo"><div><small>ElevaLife · Novas Receitas</small><h3>Prospecção no LinkedIn</h3><span>' + escopo + ' · posição em ' + br(h) + '/' + h.slice(0, 4) + '</span></div>' +
+    var topo = '<div class="dsh-topo"><div><small>ElevaLife · Novas Receitas</small><h3>Prospecção no LinkedIn</h3><span>' + escopo + ' · posição em ' + br(h) + '/' + h.slice(0, 4) + (fmTexto() ? ' · filtros: ' + esc(fmTexto()) : '') + '</span></div>' +
       '<button class="dsh-btn" data-pres="1">' + (S.pres ? '✕ Sair da apresentação' : '⛶ Apresentar em tela cheia') + '</button></div>';
     function heroi(titulo, valor, sub, barra) { return '<div class="dsh-hero"><span>' + titulo + '</span><b>' + valor + '</b>' + (barra != null ? '<div class="dsh-bar"><i style="width:' + barra + '%"></i></div>' : '') + '<small>' + sub + '</small></div>'; }
     var herois = '<div class="dsh-heros">' +
@@ -463,7 +499,7 @@ function envioHoje(linhas) { var cs = S.f.conta ? [S.f.conta] : CONTAS.concat(li
     var h = S.host; if (!h) return; if (!S.vis) { try { S.vis = localStorage.getItem('cmpVis'); } catch (e) {} S.vis = S.vis === 'kanban' ? 'kanban' : 'lista'; } if (!S.kbMin) { try { S.kbMin = JSON.parse(localStorage.getItem('cmpKbMin') || '{}'); } catch (e) { S.kbMin = {}; } } if (!S._purg) { S._purg = 1; kbPurgar(); } if (!S.kbOrd) { try { S.kbOrd = JSON.parse(localStorage.getItem('cmpKbOrd') || '{}'); } catch (e) { S.kbOrd = {}; } }
     if (!document.getElementById('cmp-css')) { var st = document.createElement('style'); st.id = 'cmp-css'; st.textContent = CSS; document.head.appendChild(st); }
     var camps = S.itens.map(function (i) { return i.campanha || ''; }).filter(function (v, i, a) { return v && a.indexOf(v) === i; }).sort();
-    var linhas = S.itens.filter(function (i) { return !kbInat(i) && (!S.f.conta || contaDe(i) === S.f.conta); }).map(function (it) { return { it: it, c: calc(it), p: proxima(it) }; });
+    var linhas = S.itens.filter(function (i) { return !kbInat(i) && (!S.f.conta || contaDe(i) === S.f.conta) && fmOk(i); }).map(function (it) { return { it: it, c: calc(it), p: proxima(it) }; });
     var cont = {}; ESTADOS.forEach(function (e) { cont[e] = 0; }); linhas.forEach(function (x) { cont[x.it.estado || 'Na fila'] = (cont[x.it.estado || 'Na fila'] || 0) + 1; });
     var prontos = linhas.filter(function (x) { return x.c.ok; }).length;
     var q = norm(S.f.q); var nIna = S.itens.filter(function (i) { return i.estado === 'Inativo'; }).length, nLix = S.itens.filter(function (i) { return i.estado === 'Lixeira'; }).length; var nFil = ['q', 'campanha', 'estado', 'qual', 'ord', 'acao'].filter(function (k) { return S.f[k]; }).length + Object.keys(S.f.col || {}).filter(function (k) { return S.f.col[k]; }).length;
@@ -489,13 +525,14 @@ function envioHoje(linhas) { var cs = S.f.conta ? [S.f.conta] : CONTAS.concat(li
     var filaN = linhas.filter(function (x) { return (x.it.estado || 'Na fila') === 'Na fila' && qualOk(x.c.qual); }).length;
     var foraN = linhas.filter(function (x) { return !qualOk(x.c.qual) && ['Na fila', 'Convite enviado', 'Conectado'].indexOf(x.it.estado || 'Na fila') > -1 && x.it.respondeu !== 'SIM'; }).length;
 
-    var contaBar = '<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:0 0 10px;font-size:12.5px;color:#8A7A78">Conta do LinkedIn:' + [['', 'Todas']].concat(CONTAS.map(function (c) { return [c, c]; })).map(function (p) { var n = S.itens.filter(function (i) { return !kbInat(i) && (!p[0] || contaDe(i) === p[0]); }).length; return '<button class="cmp-btn' + ((S.f.conta || '') === p[0] ? ' p' : '') + '" data-conta="' + esc(p[0]) + '">' + esc(p[1]) + (p[0] && p[0] === EU ? ' (você)' : '') + ' (' + n + ')</button>'; }).join('') + '</div>';
+    var contaBar = '<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:0 0 10px;font-size:12.5px;color:#8A7A78">Conta do LinkedIn:' + [['', 'Todas']].concat(CONTAS.map(function (c) { return [c, c]; })).map(function (p) { var n = S.itens.filter(function (i) { return !kbInat(i) && (!p[0] || contaDe(i) === p[0]) && fmOk(i); }).length; return '<button class="cmp-btn' + ((S.f.conta || '') === p[0] ? ' p' : '') + '" data-conta="' + esc(p[0]) + '">' + esc(p[1]) + (p[0] && p[0] === EU ? ' (você)' : '') + ' (' + n + ')</button>'; }).join('') + '</div>';
 var html = '<div class="cmp' + (S.pres && S.aba === 'kpi' ? ' cmp-pres' : '') + '">' +
       '<div class="cmp-top"><h2>Campanhas</h2><span style="flex:1"></span>' +
       '<button class="cmp-btn p" data-aba="kpi">📊 Dashboard LinkedIn</button><button class="cmp-btn" data-a="imp">Importar lista (CSV)</button><button class="cmp-btn p" data-a="novo">+ Novo contato</button></div>' +
       contaBar + '<div class="cmp-tabs"><button class="cmp-tab' + (S.aba === 'op' ? ' on' : '') + '" data-aba="op">Operacional</button><button class="cmp-tab' + (S.aba === 'kpi' ? ' on' : '') + '" data-aba="kpi">📊 Dashboard</button><button class="cmp-tab' + (S.aba === 'emp' ? ' on' : '') + '" data-aba="emp">Empresas target</button>' + (S.aba === 'op' ? '<span class="cmp-vis"><button class="cmp-btn' + (S.fil ? ' p' : '') + '" data-fil="1">Filtros' + (nFil ? ' (' + nFil + ')' : '') + '</button><button class="cmp-btn' + (S.sec === 'inativos' ? ' p' : '') + '" data-sec="inativos" title="Contatos inativados">Inativos (' + nIna + ')</button><button class="cmp-btn' + (S.sec === 'lixeira' ? ' p' : '') + '" data-sec="lixeira" title="Lixeira: mantida por 30 dias">Lixeira (' + nLix + ')</button><button class="cmp-btn' + (S.vis !== 'kanban' ? ' p' : '') + '" data-vis="lista">Lista</button><button class="cmp-btn' + (S.vis === 'kanban' ? ' p' : '') + '" data-vis="kanban">Kanban</button></span>' : '') + '</div>' +
       (S.msg ? '<div class="cmp-msg">' + esc(S.msg) + '</div>' : '') +
-      (S.aba === 'emp' ? empHtml() + '</div>' : S.aba === 'kpi' ? htmlKpi(linhas) + '</div>' : '<div class="cmp-kpis"><div class="cmp-kpi"><b>' + S.itens.filter(function (i) { return !S.f.conta || contaDe(i) === S.f.conta; }).length + '</b><span>contatos na tela</span></div>' +
+      (fmTexto() && S.aba !== 'kpi' ? '<div class="cmp-msg">Filtros do menu: ' + esc(fmTexto()) + '</div>' : '') +
+      (S.aba === 'emp' ? empHtml() + '</div>' : S.aba === 'kpi' ? htmlKpi(linhas) + '</div>' : '<div class="cmp-kpis"><div class="cmp-kpi"><b>' + S.itens.filter(function (i) { return (!S.f.conta || contaDe(i) === S.f.conta) && fmOk(i); }).length + '</b><span>contatos na tela</span></div>' +
       '<div class="cmp-kpi"><b>' + (cont['Convite enviado'] || 0) + '</b><span>convites pendentes</span></div>' +
       '<div class="cmp-kpi"><b>' + ((cont['Conectado'] || 0) + (cont['Em conversa'] || 0)) + '</b><span>conectados / em conversa</span></div>' +
       '<div class="cmp-kpi"><b>' + prontos + '</b><span>prontos para promover (nota ≥ ' + NOTA_MIN + ' + dor declarada na resposta)</span></div>' +
@@ -604,7 +641,7 @@ var html = '<div class="cmp' + (S.pres && S.aba === 'kpi' ? ' cmp-pres' : '') + 
   function empLinhas() {
     var por = {}, semEmp = 0, foraTarget = 0;
     S.itens.forEach(function (it) {
-      if (kbInat(it)) return;
+      if (kbInat(it) || !fmOk(it)) return;
       var e = empresaDe(it);
       if (!e) { semEmp++; return; }
       var k = String(e.__id);
@@ -619,7 +656,8 @@ var html = '<div class="cmp' + (S.pres && S.aba === 'kpi' ? ' cmp-pres' : '') + 
         if (String(ev.ts) > o.ult) o.ult = String(ev.ts);
       });
     });
-    var alvo = S.empresas.filter(function (e) { return classeEf(e) !== ''; });
+    var f0 = FM(), soComContato = !!(f0.unidade || (f0.serv && f0.serv.length) || f0.tipo || f0.tc || f0.prop || (f0.cons && f0.cons.length));
+    var alvo = S.empresas.filter(function (e) { return classeEf(e) !== '' && fmEmpresa(e) && (!soComContato || por[String(e.__id)]); });
     var ids = {};
     alvo.forEach(function (e) { ids[String(e.__id)] = 1; });
     Object.keys(por).forEach(function (k) { if (!ids[k]) foraTarget += por[k].its.length; });
@@ -1097,6 +1135,7 @@ var cons = h.querySelector('[data-cons]'); if (cons) cons.addEventListener('inpu
 
   /* ---------- API pública ---------- */
   window.CampanhasModule = {
+    render: function () { if (S.host) render(); },
     mount: async function (host) {
       S.host = host; host.innerHTML = '<div class="cmp"><p class="cmp-msg">Carregando campanhas...</p></div>';
       try { await carregar(); S.msg = ''; } catch (e) { S.msg = 'Não foi possível carregar: ' + e.message; }

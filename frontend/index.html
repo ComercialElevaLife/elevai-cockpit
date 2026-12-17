@@ -1466,7 +1466,10 @@ function renderActive(force){
     try{ CRM.render(_kbLeads()); }catch(e){console.error('crm',e);}
   }else if(ACTIVE==='tarefas'){ renderTarefas();
   }else if(ACTIVE==='cadastro'){ renderRecentes(); }
+  else if(ACTIVE==='campanhas'){ if(window.CampanhasModule&&window.CampanhasModule.render) window.CampanhasModule.render(); }
 }
+/* 17/12/2026 (Léo): o módulo Campanhas lê os filtros do menu lateral por aqui */
+window.sigeFiltros=function(){ return F; };
 /* chamada quando Ano/Mês/Semana/atalhos/Personalizado mudam: recalcula o intervalo,
    rescopo as opções dos outros filtros (conexão entre filtros) e reaplica */
 function applyPeriod(){
@@ -2383,10 +2386,11 @@ function bindNav(){
     if(v==='okr'){ mountOkr(); }
     if(v==='propostas'){ mountPropostas(); setTimeout(function(){ if(window.PropostasModule) window.PropostasModule.refit(); },60); }
     q('vtitle').textContent={painel:'Painel KPI',crm:'CRM · Kanban',tarefas:'Tarefas',cadastro:'Cadastro',...NOVOS_TITULOS}[v];
-    q('fltbar').hidden=(v==='cadastro'||NOVAS_VIEWS.includes(v));
+    const semFiltro=(v==='cadastro'||(NOVAS_VIEWS.includes(v)&&v!=='campanhas'));
+    q('fltbar').hidden=semFiltro;
     var filtrosGrp=q('navgroup-filtros');
     if(filtrosGrp){
-      filtrosGrp.hidden=(v==='cadastro'||NOVAS_VIEWS.includes(v));
+      filtrosGrp.hidden=semFiltro;
       if(filtrosGrp.classList.contains('open')) toggleFiltrosGroup(true);
     }
     /* 12/09/2026 -- Léo: no CRM a faixa branca (#apptop, "CRM · Kanban" + "● ao vivo") só repetia
