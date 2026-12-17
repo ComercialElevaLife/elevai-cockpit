@@ -90,6 +90,8 @@ const LISTS = {
       // 29/10/2026 — Léo: natureza da venda para o Kanban/indicadores: NOVA (cliente novo, Comercial) | UPSELL | CROSS (cliente ativo, Operações).
       // Vazio = o frontend sugere automaticamente (cliente NOVO -> NOVA; ATUAL -> UPSELL se já havia venda do mesmo serviço, senão CROSS).
       { name: 'natureza', type: 'text' },
+      // 17/12/2026 — Léo (reunião de KPIs): categoria do motivo quando a oportunidade vira PERDIDA.
+      { name: 'motivoPerda', type: 'text' },
       // 29/10/2026 — Léo: venda só vale com formalização comprovada. Tipo da evidência (Pedido de compra | Contrato assinado | E-mail | WhatsApp | Outro) e número do pedido/contrato ou link do arquivo (print).
       { name: 'evidenciaTipo', type: 'text' },
       { name: 'evidencia', type: 'text' },

@@ -579,6 +579,14 @@ td .up{color:var(--ok);font-weight:700}
     <div class="card"><h3>Propostas em aberto: há quanto tempo foram enviadas</h3><div class="ch sm"><canvas id="ch-tv-abertas"></canvas></div><div class="hint">Situação de hoje, qualquer que seja o período filtrado (os demais filtros valem). Clique numa barra para ver os registros</div></div>
   </div>
 
+  <div class="section-title">Motivos de perda</div>
+  <div class="kpis">
+    <div class="kpi coral" style="cursor:pointer"><div class="lbl">Perdas no período</div><div class="val" id="mp-tot">—</div><div class="chg" id="mp-tot-c"></div></div>
+    <div class="kpi coral" style="cursor:pointer"><div class="lbl">Vendas desfeitas (cliente voltou atrás)</div><div class="val" id="mp-des">—</div><div class="chg" id="mp-des-c"></div></div>
+    <div class="kpi" style="cursor:pointer"><div class="lbl">Perdas sem motivo registrado</div><div class="val" id="mp-sem">—</div><div class="chg" id="mp-sem-c"></div></div>
+  </div>
+  <div class="grid"><div class="card"><h3>Top 5 motivos de perda</h3><div class="ch sm"><canvas id="ch-perda"></canvas></div><div class="hint" id="mp-hint"></div></div></div>
+
   <div class="section-title">Status atual dos leads que entraram no período</div>
   <div class="grid g2">
     <div class="card"><h3>Valor (R$) por status</h3><div class="ch sm"><canvas id="ch-status"></canvas></div><div class="hint">Clique numa barra para detalhar</div></div>
@@ -1105,7 +1113,7 @@ let STORE={leads:[],vendas:[],eventos:[],contratos:[]};
 })();
 let SRC='local';
 let ACTIVE='painel';
-let filteredLeads=[], filteredVendas=[], filteredLeadsVendidos=[], filteredLeadsPropostas=[];
+let filteredLeads=[], filteredVendas=[], filteredLeadsVendidos=[], filteredLeadsPropostas=[], filteredPerdidas=[];
 let F={preset:'',ano:String(new Date().getFullYear()),mes:'',semana:'',de:'',ate:'',tipo:'',cons:[],serv:[],icp:'',prop:'',tc:'',cliente:'',unidade:''};
 let QRANK=[];
 let DATA_VER=0;              /* incrementa quando o STORE muda (reload/cadastro/status) */
@@ -1214,8 +1222,32 @@ async function _patchApiRetry(kind,body,maxTentativas){
    persistStatus(kind,spid,novoStatus,onOkLocal,onFail)
    - onOkLocal: callback apos gravar com sucesso (chamador ajusta a UI/copia local)
    - onFail: callback de reversao (chamador reverte o card ao status anterior e re-renderiza) */
+/* 17/12/2026 (Léo, reunião de KPIs): categorias fixas e curtas do motivo da perda. */
+const MOTIVOS_PERDA=['Preço / valor','Concorrência','Projeto cancelado ou adiado','Sem retorno do cliente','Escopo ou prazo não atendeu','Não identificado'];
+function _pedirMotivoPerda(){
+  return new Promise(function(ok){
+    const ov=document.createElement('div'); ov.id='perda-ov';
+    ov.style.cssText='position:fixed;inset:0;background:rgba(58,42,46,.55);z-index:10000;display:flex;align-items:center;justify-content:center;padding:16px';
+    const cx=document.createElement('div'); cx.style.cssText='background:#fff;border-radius:14px;max-width:380px;width:100%;max-height:90vh;overflow:auto;padding:18px;color:#3A2A2E';
+    cx.innerHTML='<b style="font-size:15px">Qual o motivo da perda?</b><div style="font-size:12px;color:#8A7A78;margin:4px 0 10px">Entra no indicador de motivos do Painel.</div>';
+    const fim=function(v){ov.remove();ok(v);};
+    MOTIVOS_PERDA.concat(['Cancelar']).forEach(function(m){
+      const b=document.createElement('button'); b.type='button'; b.textContent=m;
+      const c=m==='Cancelar';
+      b.style.cssText='display:block;width:100%;margin:6px 0;padding:10px;border-radius:8px;border:1px solid '+(c?'#EADDE0':'#C99AA0')+';background:'+(c?'#fff':'#F5EFEA')+';color:'+(c?'#8A7A78':'#5E2A30')+';font:600 13px Montserrat,sans-serif;cursor:pointer';
+      b.onclick=function(){fim(c?'':m);}; cx.appendChild(b);
+    });
+    ov.appendChild(cx); document.body.appendChild(ov);
+  });
+}
 async function persistStatus(kind,spid,novoStatus,onOkLocal,onFail){
   if(!spid){ toast('sem id — não salvou'); if(onOkLocal)onOkLocal(); return; }
+  const extra={};
+  if(kind==='leads'&&novoStatus==='PERDIDA'){
+    const m=await _pedirMotivoPerda();
+    if(!m){ toast('Perda não lançada'); if(onFail)onFail(); return; }
+    extra.motivoPerda=m;
+  }
   try{
     /* 17/08/2026 — este PATCH manda só {status:novoStatus}: o backend (api/_shared/crud.js
        doUpdate()) já carimba alteradoEm/alteradoPor no servidor em TODA chamada PATCH,
@@ -1225,11 +1257,11 @@ async function persistStatus(kind,spid,novoStatus,onOkLocal,onFail){
        data de fechamento (`alteradoEm`) — corrigido em compute()/App.apply()/App.metasMes()
        via o array `filteredLeadsVendidos`/RAW.vendidos. */
     const agora=new Date().toISOString();
-    const r=await _patchApiRetry(kind,{id:spid,fields:{status:novoStatus}});
+    const r=await _patchApiRetry(kind,{id:spid,fields:Object.assign({status:novoStatus},extra)});
     let j=null; try{ j=await r.json(); }catch(e){}
     if(r.ok && j && j.ok){
       const it=(STORE.leads||[]).find(x=>x.__id===spid);
-      if(it){ it.status=novoStatus; it.alteradoEm=agora; it.alteradoPor='(você)'; }
+      if(it){ it.status=novoStatus; it.alteradoEm=agora; it.alteradoPor='(você)'; Object.assign(it,extra); }
       DATA_VER++;
       if(onOkLocal)onOkLocal();
       toast('Status salvo ✓');
@@ -1463,6 +1495,8 @@ function compute(){
      enviada num mês contar no mês de Entrada (que pode inclusive ter sido "hoje", por causa de
      uma reativação). Fix: mesmo padrão de filteredLeadsVendidos, só que com base em `envio`
      (fallback pra dt quando envio não estiver preenchido). */
+  filteredPerdidas = STORE.leads.filter(r=>r.status==='PERDIDA'&&r.inativo!=='SIM'&&passDims(r,true)&&inRange({dt:_dtPerda(r)}))
+    .map(r=>Object.assign({},r,{_dtPerda:_dtPerda(r),_desfeita:(r.dataVenda||_kbUltEvento(r,/VENDIDA\s*→\s*PERDIDA/))?'Sim':'Não'}));
   filteredLeadsPropostas = STORE.leads.filter(r=>{
     if(r.prop!=='SIM') return false;
     if(r.inativo==='SIM') return false;
@@ -1471,12 +1505,17 @@ function compute(){
     return inRange({dt:envioDt});
   });
 }
+function _dtPerda(r){
+  const h=_kbUltEvento(r,/→\s*PERDIDA\s*$/); if(h)return h;
+  const m=/Perdida em (\d{2})\/(\d{2})\/(\d{4})/i.exec(String(r.obs||'')); return m?(m[3]+'-'+m[2]+'-'+m[1]):r.dt;
+}
 function renderActive(force){
   const _s=viewSig();
   if(!force && RENDERED[ACTIVE]===_s) return;   /* nada mudou p/ esta aba: nao recomputa/rebuilda graficos */
   RENDERED[ACTIVE]=_s;
   if(ACTIVE==='painel'){
     try{ PAINEL.render({leads:filteredLeads,vendas:filteredVendas,vendidos:filteredLeadsVendidos,propostas:filteredLeadsPropostas,eventos:STORE.eventos,
+      perdidas:filteredPerdidas,
       abertas:STORE.leads.filter(r=>(r.status==='EM NEGOCIAÇÃO'||r.status==='NA MESA')&&r.inativo!=='SIM'&&passDims(r,true)),
       de:(F.de||'2024-01-01'),ate:(F.ate||(new Date().getFullYear()+'-12-31'))}); }catch(e){console.error('painel',e);}
   }else if(ACTIVE==='crm'){
@@ -2594,7 +2633,7 @@ class App {
     while(k<=b && this.keys.length<600){ this.keys.push(k); k = (k%100===12)? k+89 : k+1; }
     this.labels=this.keys.map(x=>MESES[(x%100)-1]+'/'+String(Math.floor(x/100)).slice(2));
     this.nMeses=this.keys.length;
-    this.exec(); this.metasMes(); this.funil(); this.tempoVenda(); this.propostas(); this.eventos();
+    this.exec(); this.metasMes(); this.funil(); this.tempoVenda(); this.perdas(); this.propostas(); this.eventos();
   }
   mkChart(id,cfg,onclick){
     try{
@@ -2880,6 +2919,22 @@ class App {
     this.mkChart('ch-tv-abertas',{type:'bar',data:{labels:F2.map(f=>f[2]),datasets:[{data:F2.map(f=>emF(A,f).length),backgroundColor:['#C99AA0',AZ7,'#C9822B','#B23A48'],borderRadius:4}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{x:{grid:{display:false}},y:{beginAtZero:true,ticks:{precision:0}}}}},
       (elm)=>{const f=F2[elm.index];this.showModal('Propostas em aberto — '+f[2],'Dias desde o envio até hoje',emF(A,f),colsP);});
   }
+  /* 17/12/2026 (Léo): perdas contam pela data em que viraram PERDIDA. */
+  perdas(){
+    if(!el('mp-tot'))return;
+    const P=RAW.perdidas||[], soma=a=>fmtBRLc(a.reduce((s,l)=>s+(l.valor||0),0));
+    const des=P.filter(l=>l._desfeita==='Sim'), sem=P.filter(l=>!l.motivoPerda), com=P.filter(l=>l.motivoPerda);
+    const cols=[['_dtPerda','Perda em','d'],['motivoPerda','Motivo'],['_desfeita','Venda desfeita?']].concat(LEAD_COLS);
+    const card=(id,arr,txt,titulo)=>{el(id).textContent=arr.length; el(id+'-c').textContent=txt; el(id).parentNode.onclick=()=>this.showModal(titulo,'Pela data da perda',arr,cols);};
+    card('mp-tot',P,soma(P)+' em propostas','Perdas no período');
+    card('mp-des',des,soma(des),'Vendas desfeitas');
+    card('mp-sem',sem,P.length?(fmtPct(sem.length/P.length)+' das perdas'):'','Perdas sem motivo registrado');
+    const cnt={}; com.forEach(l=>{cnt[l.motivoPerda]=(cnt[l.motivoPerda]||0)+1;});
+    const top=Object.entries(cnt).sort((a,b)=>b[1]-a[1]).slice(0,5);
+    el('mp-hint').textContent=com.length?('Sobre '+com.length+' perda(s) com motivo registrado. Clique numa barra para ver os registros'):'Ainda não há perdas com motivo registrado no período';
+    this.mkChart('ch-perda',{type:'bar',data:{labels:top.map(t=>t[0]),datasets:[{data:top.map(t=>t[1]),backgroundColor:AZ,borderRadius:4}]},options:{indexAxis:'y',responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{x:{beginAtZero:true,ticks:{precision:0}},y:{grid:{display:false}}}}},
+      (elm)=>{const m=top[elm.index][0];this.showModal('Perdas — '+m,'Pela data da perda',com.filter(l=>l.motivoPerda===m),cols);});
+  }
   // ---------- propostas ----------
   propostas(){
     const props=this.fP;
@@ -3066,7 +3121,7 @@ var _hojeBR=_pz(_hj.getDate())+'/'+_pz(_hj.getMonth()+1)+'/'+_hj.getFullYear();
 var CFG={metas:RAW.metas,dataRef:_hojeBR,dataISO:_hojeISO};
 function paRender(d){
   d=d||{};
-  RAW={leads:d.leads||[],vendas:d.vendas||[],vendidos:d.vendidos||null,propostas:d.propostas||null,abertas:d.abertas||[],eventos:d.eventos||[],metas:CFG.metas,dataRef:CFG.dataRef,dataISO:CFG.dataISO,de:d.de||'',ate:d.ate||''};
+  RAW={leads:d.leads||[],vendas:d.vendas||[],vendidos:d.vendidos||null,propostas:d.propostas||null,abertas:d.abertas||[],perdidas:d.perdidas||[],eventos:d.eventos||[],metas:CFG.metas,dataRef:CFG.dataRef,dataISO:CFG.dataISO,de:d.de||'',ate:d.ate||''};
   try{ if(!app){app=new App();} else {app.setup();} }catch(e){console.error('painel setup',e);}
   try{ el('f-de').value=d.de||'1900-01-01'; el('f-ate').value=d.ate||'2999-12-31'; }catch(e){}
   try{ app.apply(); }catch(e){console.error('painel apply',e);}
@@ -5655,6 +5710,7 @@ function openDrawer(id){curId=id;
    ${_ftBannerHtml(l)}
    <div class="d-grid">
    <div class="d-side">
+   ${l.status==='PERDIDA'?`<div class="fld"><b>Motivo da perda:</b> <select class="stpick" onchange="salvarMotivoPerda(${id},this.value)"><option value="">— sem motivo —</option>${MOTIVOS_PERDA.map(m=>`<option${(((STORE.leads||[]).find(x=>x.__id===l.spid)||l).motivoPerda)===m?' selected':''}>${m}</option>`).join('')}</select></div>`:''}
    <div class="fld"><b>Status:</b> <select class="stpick" onchange="setStatus(${id},this.value)">${COLS.concat(SIDE_COLS).map(([n])=>`<option ${n===l.status?'selected':''}>${n}</option>`).join('')}</select> ${manual[id]?'<span class="tk">✎ manual</span>':''}</div>
    ${_revertStatusHtml(l,id)}
    <button class="btn" style="margin:6px 0 4px" onclick="gerarPropostaDoCard(${id})">📄 Gerar proposta</button>
@@ -5892,6 +5948,10 @@ function delTask(id,i){var _t=(tasks[id]||[])[i];
 /* 25/08/2026 — sincroniza `status`/`alteradoEm`/`alteradoPor` pro registro cru de STORE.leads
    também (não só no objeto `l` de uso único devolvido por _allLeads()), senão a troca pelo select
    do drawer se perde no próximo render(). */
+function salvarMotivoPerda(id,v){ const l=_allLeads().find(x=>x.id===id); if(!l)return;
+  persistLeadFields(l.spid,{motivoPerda:v},function(){ l.motivoPerda=v; const raw=(STORE.leads||[]).find(x=>x.__id===l.spid); if(raw)raw.motivoPerda=v; DATA_VER++; toast('Motivo salvo ✓'); },function(){ toast('Falha ao salvar o motivo'); openDrawer(id); });
+}
+window.salvarMotivoPerda=salvarMotivoPerda;
 function setStatus(id,v){const l=_allLeads().find(x=>x.id===id);if(l){ if(v==='VENDIDA'&&l.status!=='VENDIDA'&&_vendaPrecisaGate(l)){ _gateVenda(l,function(){ setStatus(id,v); },function(){ if(curId===id)openDrawer(id); render(); }); return; } const era=l.status, eraMan=manual[id]; l.status=v;manual[id]=v; if(v==='VENDIDA'&&era!=='VENDIDA'){notifyTeams(l);_festa();} if(v==='PAUSADA'&&era!=='PAUSADA')notifyNutricao(l);
     if(window.persistStatus)window.persistStatus('leads',l.spid,v,
       /* 08/09/2026 — mesma correção do drop(): todos os efeitos automáticos (Proposta/Envio,
@@ -5984,7 +6044,7 @@ function _mapLead(Lx,i){return {
     dt:Lx.dt, envio:Lx.envio, tipo:Lx.tipo, fonte:Lx.fonte, campanha:Lx.campanha, telefone:Lx.telefone, email:Lx.email, obs:Lx.obs, tarefasJson:(Lx.tarefasJson2||Lx.tarefasJson), nome:Lx.nome, tc:Lx.tc,
     cnpj:Lx.cnpj, razaoSocial:Lx.razaoSocial, endereco:Lx.endereco, cnae:Lx.cnae, grauRisco:Lx.grauRisco, contatoSobrenome:Lx.contatoSobrenome, contatoTipo:Lx.contatoTipo, origem:Lx.origem, valorMensal:Lx.valorMensal, numMeses:Lx.numMeses, condPagamento:Lx.condPagamento, codServico:Lx.codServico, prazoMobilizacao:Lx.prazoMobilizacao, recebimento:Lx.recebimento, valorFechamento:Lx.valorFechamento,
     inativo:Lx.inativo, alteradoEm:Lx.alteradoEm, alteradoPor:Lx.alteradoPor,
-    subEtapa:Lx.subEtapa, histEventosJson:Lx.histEventosJson, fupSeq:Lx.fupSeq, origemFunil:Lx.origemFunil, natureza:Lx.natureza, dataVenda:Lx.dataVenda, evidenciaTipo:Lx.evidenciaTipo, evidencia:Lx.evidencia, comunicadoEm:Lx.comunicadoEm, comunicadoPor:Lx.comunicadoPor, ftDados:Lx.ftDados, ftEnviado:Lx.ftEnviado };}
+    subEtapa:Lx.subEtapa, histEventosJson:Lx.histEventosJson, fupSeq:Lx.fupSeq, origemFunil:Lx.origemFunil, natureza:Lx.natureza, motivoPerda:Lx.motivoPerda, dataVenda:Lx.dataVenda, evidenciaTipo:Lx.evidenciaTipo, evidencia:Lx.evidencia, comunicadoEm:Lx.comunicadoEm, comunicadoPor:Lx.comunicadoPor, ftDados:Lx.ftDados, ftEnviado:Lx.ftEnviado };}
 /* 25/08/2026 — helper único de busca "em qualquer lead" (ativo OU inativado). Necessário porque
    ações do drawer (salvar, pausar, excluir, tarefas, avisos de venda...) podem ser disparadas com
    uma oportunidade INATIVADA aberta — e essa não está em LEADS (que só tem quem passou por
