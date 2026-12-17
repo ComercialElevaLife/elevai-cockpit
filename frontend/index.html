@@ -570,8 +570,8 @@ td .up{color:var(--ok);font-weight:700}
 
   <div class="section-title">Tempo de venda</div>
   <div class="kpis">
-    <div class="kpi" style="cursor:pointer"><div class="lbl">Lead → proposta enviada</div><div class="val" id="tv-p">—</div><div class="chg" id="tv-p-c"></div><div class="chg" id="tv-p-s"></div><div class="chg" id="tv-p-x" style="font-size:11px;color:var(--mut)"></div></div>
-    <div class="kpi" style="cursor:pointer"><div class="lbl">Proposta → venda</div><div class="val" id="tv-v">—</div><div class="chg" id="tv-v-c"></div><div class="chg" id="tv-v-s"></div><div class="chg" id="tv-v-x" style="font-size:11px;color:var(--mut)"></div></div>
+    <div class="kpi" style="cursor:pointer"><div class="lbl">Lead → proposta enviada</div><div id="tv-p-s"></div><div class="chg" id="tv-p" style="margin-top:6px">—</div><div class="chg" id="tv-p-c" style="font-size:11px;color:var(--mut)"></div><div class="chg" id="tv-p-x" style="font-size:11px;color:var(--mut)"></div></div>
+    <div class="kpi" style="cursor:pointer"><div class="lbl">Proposta → venda</div><div id="tv-v-s"></div><div class="chg" id="tv-v" style="margin-top:6px">—</div><div class="chg" id="tv-v-c" style="font-size:11px;color:var(--mut)"></div><div class="chg" id="tv-v-x" style="font-size:11px;color:var(--mut)"></div></div>
     <div class="kpi coral" style="cursor:pointer;border-top-color:#C9822B"><div class="lbl">Propostas abertas há mais de 30 dias (hoje)</div><div class="val" id="tv-a">—</div><div class="chg" id="tv-a-c"></div><div class="chg" id="tv-a-x" style="font-size:11px;color:var(--mut)"></div></div>
   </div>
   <div class="grid g2">
@@ -2891,10 +2891,11 @@ class App {
     const colsP=[['_dias','Dias','n']].concat(LEAD_COLS), colsV=[['_dias','Dias','n'],['_venda','Venda','d']].concat(LEAD_COLS);
     const card=(id,R,cols,titulo)=>{
       const ds=R.ok.map(l=>l._dias), n=ds.length;
-      el(id).textContent=dd(med(ds));
-      el(id+'-c').textContent=n?('média '+dd(ds.reduce((a,b)=>a+b,0)/n)+' · '+n+(n===1?' caso':' casos')):'sem casos no período';
-      const mn=med(R.ok.filter(nova).map(l=>l._dias)), mb=med(R.ok.filter(l=>!nova(l)).map(l=>l._dias));
-      el(id+'-s').textContent=n?('Nova venda: '+dd(mn)+' · Base atual: '+dd(mb)):'';
+      /* 17/12/2026 (Léo): as duas naturezas em destaque no próprio card, sem precisar filtrar; o geral vai em letra menor. */
+      const linha=(rot,arr)=>'<div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;padding:5px 0;border-bottom:1px solid #EADDE0"><span style="font-size:12px;font-weight:600">'+rot+'</span><span style="text-align:right;white-space:nowrap"><span style="font-size:20px;font-weight:800;color:var(--azul-900)">'+dd(med(arr))+'</span> <span style="font-size:11px;color:var(--mut)">'+arr.length+(arr.length===1?' caso':' casos')+'</span></span></div>';
+      el(id+'-s').innerHTML=linha('Novas vendas',R.ok.filter(nova).map(l=>l._dias))+linha('Upsell / cross-sell',R.ok.filter(l=>!nova(l)).map(l=>l._dias));
+      el(id).textContent=n?('Geral: '+dd(med(ds))+' · '+n+(n===1?' caso':' casos')):'sem casos no período';
+      el(id+'-c').textContent=n?('média geral '+dd(ds.reduce((a,b)=>a+b,0)/n)):'';
       const fora=[]; if(R.mesmo)fora.push(R.mesmo+' no mesmo dia'); if(R.inv)fora.push(R.inv+' com data invertida'); if(R.sem)fora.push(R.sem+' sem data');
       el(id+'-x').textContent=fora.length?('Fora da conta: '+fora.join(' · ')):'';
       el(id).parentNode.onclick=()=>this.showModal(titulo,'Casos com 1 dia ou mais',R.ok,cols);
