@@ -575,7 +575,7 @@ td .up{color:var(--ok);font-weight:700}
     <div class="kpi coral" style="cursor:pointer;border-top-color:#C9822B"><div class="lbl">Propostas abertas há mais de 30 dias (hoje)</div><div class="val" id="tv-a">—</div><div class="chg" id="tv-a-c"></div><div class="chg" id="tv-a-x" style="font-size:11px;color:var(--mut)"></div></div>
   </div>
   <div class="grid g2">
-    <div class="card"><h3>Quantos casos em cada faixa de tempo</h3><div class="ch sm"><canvas id="ch-tv-faixa"></canvas></div><div class="hint">Mediana: metade dos casos levou menos, metade levou mais. Propostas contam pela data de envio; vendas, pela data de fechamento. Clique numa barra para ver os registros</div></div>
+    <div class="card"><h3>Quantos casos em cada faixa de tempo</h3><div class="ch sm"><canvas id="ch-tv-faixa"></canvas></div><div class="hint">Mediana: metade dos casos levou menos, metade levou mais. Propostas contam pela data de envio; vendas, pela data de fechamento. A faixa “Mesmo dia” aparece aqui, mas não entra no cálculo dos dias. Clique numa barra para ver os registros</div></div>
     <div class="card"><h3>Propostas em aberto: há quanto tempo foram enviadas</h3><div class="ch sm"><canvas id="ch-tv-abertas"></canvas></div><div class="hint">Situação de hoje, qualquer que seja o período filtrado (os demais filtros valem). Clique numa barra para ver os registros</div></div>
   </div>
 
@@ -2883,7 +2883,7 @@ class App {
     const dia=s=>{const m=/^(\d{4})-(\d{2})-(\d{2})/.exec(String(s||''));return m?Date.UTC(+m[1],+m[2]-1,+m[3])/864e5:null;};
     const med=a=>{if(!a.length)return null;const s=a.slice().sort((x,y)=>x-y),m=s.length>>1;return s.length%2?s[m]:(s[m-1]+s[m])/2;};
     const dd=v=>v==null?'—':(Math.round(v)+(Math.round(v)===1?' dia':' dias'));
-    const calc=(src,ini,fim)=>{const r={ok:[],mesmo:0,inv:0,sem:0};src.forEach(l=>{const a=dia(ini(l)),b=dia(fim(l));if(a==null||b==null){r.sem++;return;}const d=b-a;if(d<0)r.inv++;else if(d===0)r.mesmo++;else r.ok.push(Object.assign({},l,{_dias:d}));});return r;};
+    const calc=(src,ini,fim)=>{const r={ok:[],zero:[],mesmo:0,inv:0,sem:0};src.forEach(l=>{const a=dia(ini(l)),b=dia(fim(l));if(a==null||b==null){r.sem++;return;}const d=b-a;if(d<0)r.inv++;else if(d===0){r.mesmo++;r.zero.push(Object.assign({},l,{_dias:0}));}else r.ok.push(Object.assign({},l,{_dias:d}));});return r;};
     const nat=l=>(typeof window._natInfo==='function')?window._natInfo(l).k:(l.tc!=='ATUAL'?'NOVA':'CROSS');
     const nova=l=>nat(l)==='NOVA';
     const P=calc(this.fP,l=>l.dt,l=>l.envio);
@@ -2897,18 +2897,20 @@ class App {
       el(id+'-s').innerHTML=linha('Novas vendas',R.ok.filter(nova).map(l=>l._dias))+linha('Upsell',R.ok.filter(l=>nat(l)==='UPSELL').map(l=>l._dias))+linha('Cross-sell',R.ok.filter(l=>nat(l)==='CROSS').map(l=>l._dias));
       el(id).textContent=n?('Geral: '+dd(med(ds))+' · '+n+(n===1?' caso':' casos')):'sem casos no período';
       el(id+'-c').textContent=n?('média geral '+dd(ds.reduce((a,b)=>a+b,0)/n)):'';
-      const fora=[]; if(R.mesmo)fora.push(R.mesmo+' no mesmo dia'); if(R.inv)fora.push(R.inv+' com data invertida'); if(R.sem)fora.push(R.sem+' sem data');
-      el(id+'-x').textContent=fora.length?('Fora da conta: '+fora.join(' · ')):'';
+      const fora=[]; if(R.inv)fora.push(R.inv+' com data invertida'); if(R.sem)fora.push(R.sem+' sem data');
+      /* 17/12/2026 (Léo): registros lançados no mesmo dia ficam em destaque (falha de lançamento), sem entrar no cálculo dos dias. Clique abre a lista para o time conferir. */
+      el(id+'-x').innerHTML=(R.mesmo?('<span style="display:block;background:#FBEBD5;border-left:4px solid #C9822B;color:#3A2A2E;font-weight:700;font-size:12px;padding:7px 9px;margin:6px 0">⚠ '+R.mesmo+(R.mesmo===1?' lançado':' lançados')+' no mesmo dia ('+fmtPct(R.mesmo/(R.mesmo+n))+'): fora do cálculo. Ver quais</span>'):'')+(fora.length?('Também fora: '+fora.join(' · ')):'');
+      el(id+'-x').onclick=R.mesmo?(ev=>{ev.stopPropagation();this.showModal(titulo+' — mesmo dia','Registros para conferir',R.zero,cols);}):null;
       el(id).parentNode.onclick=()=>this.showModal(titulo,'Casos com 1 dia ou mais',R.ok,cols);
     };
     card('tv-p',P,colsP,'Lead → proposta enviada'); card('tv-v',V,colsV,'Proposta → venda');
-    const F1=[[1,7,'1–7 dias'],[8,30,'8–30 dias'],[31,90,'31–90 dias'],[91,1e9,'+90 dias']];
+    const F1=[[0,0,'Mesmo dia'],[1,7,'1–7 dias'],[8,30,'8–30 dias'],[31,90,'31–90 dias'],[91,1e9,'+90 dias']];
     const emF=(arr,f)=>arr.filter(l=>l._dias>=f[0]&&l._dias<=f[1]);
     this.mkChart('ch-tv-faixa',{type:'bar',data:{labels:F1.map(f=>f[2]),datasets:[
-      {label:'Lead → proposta',data:F1.map(f=>emF(P.ok,f).length),backgroundColor:'#C99AA0',borderRadius:4},
-      {label:'Proposta → venda',data:F1.map(f=>emF(V.ok,f).length),backgroundColor:AZ9,borderRadius:4}
+      {label:'Lead → proposta',data:F1.map(f=>emF(P.ok.concat(P.zero),f).length),backgroundColor:'#C99AA0',borderRadius:4},
+      {label:'Proposta → venda',data:F1.map(f=>emF(V.ok.concat(V.zero),f).length),backgroundColor:AZ9,borderRadius:4}
     ]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'top',labels:{usePointStyle:true}}},scales:{x:{grid:{display:false}},y:{beginAtZero:true,ticks:{precision:0}}}}},
-      (elm)=>{const f=F1[elm.index],ehP=elm.datasetIndex===0;this.showModal((ehP?'Lead → proposta':'Proposta → venda')+' — '+f[2],'Casos da faixa',emF(ehP?P.ok:V.ok,f),ehP?colsP:colsV);});
+      (elm)=>{const f=F1[elm.index],ehP=elm.datasetIndex===0;this.showModal((ehP?'Lead → proposta':'Proposta → venda')+' — '+f[2],'Casos da faixa',emF(ehP?P.ok.concat(P.zero):V.ok.concat(V.zero),f),ehP?colsP:colsV);});
     const t=new Date(), hoje=Date.UTC(t.getFullYear(),t.getMonth(),t.getDate())/864e5;
     const todas=RAW.abertas||[];
     const A=todas.filter(l=>dia(l.envio)!=null).map(l=>Object.assign({},l,{_dias:Math.max(0,hoje-dia(l.envio))}));
