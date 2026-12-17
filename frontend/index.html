@@ -558,7 +558,7 @@ td .up{color:var(--ok);font-weight:700}
 
   <div class="section-title">Funil comercial</div>
   <div class="kpis">
-    <div class="kpi"><div class="lbl">Leads que entraram</div><div class="val" id="k-leads">—</div><div class="chg" id="k-leads-c"></div></div>
+    <div class="kpi"><div class="lbl">Leads que entraram (empresas)</div><div class="val" id="k-leads">—</div><div class="chg" id="k-leads-c"></div></div>
     <div class="kpi"><div class="lbl">Propostas enviadas (data do envio)</div><div class="val" id="k-props">—</div><div class="chg" id="k-props-c"></div></div>
     <div class="kpi coral"><div class="lbl">Propostas por lead</div><div class="val" id="k-c1">—</div><div class="chg" style="font-size:11px;color:var(--mut)">propostas enviadas ÷ leads que entraram</div></div>
     <div class="kpi coral"><div class="lbl">Conversão proposta → venda</div><div class="val" id="k-c2">—</div><div class="chg" id="k-c2-c" style="font-size:11px;color:var(--mut)"></div></div>
@@ -1100,8 +1100,13 @@ let QRANK=[];
 let DATA_VER=0;              /* incrementa quando o STORE muda (reload/cadastro/status) */
 const RENDERED={};           /* view -> assinatura ja renderizada */
 const F_LS='elevai_filtros'; /* filtros salvos no navegador (sobrevive ao F5) */
-function saveF(){try{localStorage.setItem(F_LS,JSON.stringify(F));}catch(e){}}
-function loadF(){try{const j=JSON.parse(localStorage.getItem(F_LS)||'null');return (j&&typeof j==='object')?j:null;}catch(e){return null;}}
+/* 17/12/2026 (Léo): indicador contínuo, sem travar em um ano. Quem estava vendo o "ano atual" passa para o novo ano na virada. */
+function _anoAtual(){return new Date().getFullYear();}
+function saveF(){try{localStorage.setItem(F_LS,JSON.stringify(Object.assign({},F,{anoRef:(String(F.ano)===String(_anoAtual())?String(_anoAtual()):'')})));}catch(e){}}
+function loadF(){try{const j=JSON.parse(localStorage.getItem(F_LS)||'null');if(!j||typeof j!=='object')return null;
+  const ref=(j.anoRef===undefined)?'2026':j.anoRef; /* filtros gravados antes desta regra eram do ano corrente, 2026 */
+  if(!j.preset&&ref&&String(j.ano)===String(ref)&&Number(j.ano)<_anoAtual()){j.ano=String(_anoAtual());j.mes='';j.semana='';}
+  return j;}catch(e){return null;}}
 function viewSig(){return ACTIVE+'|'+F.preset+'|'+F.ano+'|'+F.mes+'|'+F.semana+'|'+F.de+'|'+F.ate+'|'+F.tipo+'|'+(F.cons||[]).join(',')+'|'+(F.serv||[]).join(',')+'|'+F.icp+'|'+F.prop+'|'+F.tc+'|'+F.cliente+'|'+F.unidade+'|'+SRC+'|'+DATA_VER;}
 
 /* ---- Teams card (renovacoes / qualificacao) ---- */
@@ -1252,7 +1257,7 @@ function weeksInMonth(y,m){
   return weeks;
 }
 function periodoRange(){
-  if(F.preset==='custom') return {de:q('mm-de').value||'2024-01-01', ate:q('mm-ate').value||'2026-12-31'};
+  if(F.preset==='custom') return {de:q('mm-de').value||'2024-01-01', ate:q('mm-ate').value||(new Date().getFullYear()+'-12-31')};
   if(F.preset==='90'){const r=new Date();const d0=new Date(r);d0.setDate(d0.getDate()-90);return {de:d0.toISOString().slice(0,10),ate:r.toISOString().slice(0,10)};}
   /* 22/09/2026 -- Leo: filtro 'Todo o periodo'/'Historico' nao estava trazendo tudo --
      achado o motivo: aqui devolvia um intervalo FIXO (2024-01-01..2026-12-31) em vez de
@@ -1461,7 +1466,7 @@ function renderActive(force){
   RENDERED[ACTIVE]=_s;
   if(ACTIVE==='painel'){
     try{ PAINEL.render({leads:filteredLeads,vendas:filteredVendas,vendidos:filteredLeadsVendidos,propostas:filteredLeadsPropostas,eventos:STORE.eventos,
-      de:(F.de||'2024-01-01'),ate:(F.ate||'2026-12-31')}); }catch(e){console.error('painel',e);}
+      de:(F.de||'2024-01-01'),ate:(F.ate||(new Date().getFullYear()+'-12-31'))}); }catch(e){console.error('painel',e);}
   }else if(ACTIVE==='crm'){
     try{ CRM.render(_kbLeads()); }catch(e){console.error('crm',e);}
   }else if(ACTIVE==='tarefas'){ renderTarefas();
@@ -2500,9 +2505,10 @@ class App {
     const anos=[...new Set([...RAW.leads.map(l=>l.y),...RAW.vendas.map(v=>v.y)])].sort();
     this.anos=anos;
     const sp=el('f-preset');
-    const opts=[['2026','Ano 2026'],['2025','Ano 2025'],['q1','Q1/2026'],['q2','Q2/2026'],['q3','Q3/2026'],['q4','Q4/2026'],['90','Últimos 90 dias'],['all','Todo o histórico'],['custom','Personalizado']];
+    const Y=new Date().getFullYear();
+    const opts=[[String(Y),'Ano '+Y],[String(Y-1),'Ano '+(Y-1)],['q1','Q1/'+Y],['q2','Q2/'+Y],['q3','Q3/'+Y],['q4','Q4/'+Y],['90','Últimos 90 dias'],['all','Todo o histórico'],['custom','Personalizado']];
     opts.forEach(([v,t])=>{const o=document.createElement('option');o.value=v;o.textContent=t;sp.appendChild(o);});
-    sp.value='2026';
+    sp.value=String(Y);
     const fill=(id,vals)=>{const s=el(id);[...new Set(vals)].filter(v=>v&&v!=='NA'&&v!=='N/A').sort().forEach(v=>{const o=document.createElement('option');o.value=v;o.textContent=v;s.appendChild(o);});};
     fill('f-cons',[...RAW.leads.map(l=>l.cons),...RAW.vendas.map(v=>v.cons)]);
     fill('f-serv',[...RAW.leads.map(l=>l.serv),...RAW.vendas.map(v=>v.serv)]);
@@ -2512,14 +2518,14 @@ class App {
   preset(init){
     const p=el('f-preset').value;
     const set=(a,b)=>{el('f-de').value=a;el('f-ate').value=b;};
-    if(p==='2026')set('2026-01-01','2026-12-31');
-    else if(p==='2025')set('2025-01-01','2025-12-31');
-    else if(p==='q1')set('2026-01-01','2026-03-31');
-    else if(p==='q2')set('2026-04-01','2026-06-30');
-    else if(p==='q3')set('2026-07-01','2026-09-30');
-    else if(p==='q4')set('2026-10-01','2026-12-31');
+    const Y=new Date().getFullYear();
+    if(/^\d{4}$/.test(p))set(p+'-01-01',p+'-12-31');
+    else if(p==='q1')set(Y+'-01-01',Y+'-03-31');
+    else if(p==='q2')set(Y+'-04-01',Y+'-06-30');
+    else if(p==='q3')set(Y+'-07-01',Y+'-09-30');
+    else if(p==='q4')set(Y+'-10-01',Y+'-12-31');
     else if(p==='90'){const ref=new Date(RAW.dataISO);const d0=new Date(ref);d0.setDate(d0.getDate()-90);set(d0.toISOString().slice(0,10),RAW.dataISO);}
-    else if(p==='all')set('2024-01-01','2026-12-31');
+    else if(p==='all')set('2024-01-01',Y+'-12-31');
     this.apply();
   }
   fval(id){const v=el(id).value;return v==='all'?null:v;}
@@ -2570,10 +2576,10 @@ class App {
     // meses do período (limitados aos dados)
     const mkey=s=>Number(s.slice(0,4))*100+Number(s.slice(5,7));
     let a=mkey(de), b=mkey(ate);
-    const dataMin=202401, dataMax=mkey(RAW.dataISO)>202612?202612:202612;
+    const dataMin=202401, dataMax=new Date().getFullYear()*100+12; /* até dezembro do ano corrente, sempre */
     if(a<dataMin)a=dataMin; if(b>dataMax)b=dataMax;
     this.keys=[]; let k=a;
-    while(k<=b && this.keys.length<40){ this.keys.push(k); k = (k%100===12)? k+89 : k+1; }
+    while(k<=b && this.keys.length<600){ this.keys.push(k); k = (k%100===12)? k+89 : k+1; }
     this.labels=this.keys.map(x=>MESES[(x%100)-1]+'/'+String(Math.floor(x/100)).slice(2));
     this.nMeses=this.keys.length;
     this.exec(); this.metasMes(); this.funil(); this.propostas(); this.eventos();
@@ -2764,6 +2770,7 @@ class App {
     el('k-leads').textContent=nL; el('k-props').textContent=nP;
     el('k-props-c').textContent=fmtBRLc(props.reduce((s,l)=>s+l.valor,0))+' propostos';
     el('k-leads-c').textContent=(typeof window._natInfo==='function')?(this._uniqEmpresas(fL.filter(l=>window._natInfo(l).k==='NOVA'))+' nova venda · '+this._uniqEmpresas(fL.filter(l=>window._natInfo(l).k==='UPSELL'))+' upsell · '+this._uniqEmpresas(fL.filter(l=>window._natInfo(l).k==='CROSS'))+' cross-sell'):(this._uniqEmpresas(fL.filter(l=>l.tc==='NOVO'))+' novos · '+this._uniqEmpresas(fL.filter(l=>l.tc==='ATUAL'))+' atuais');
+    el('k-leads-c').textContent+=' · '+fL.length+' cards';
     el('k-c1').textContent=nL?(nP/nL).toFixed(1).replace('.',',')+'×':'—';
     /* 17/12/2026 (Léo): conversão sobre as próprias propostas enviadas no período (antes dividia vendas do mês, de outros envios, pelas propostas do mês) */
     const nVc=props.filter(l=>l.status==='VENDIDA').length;
@@ -2802,8 +2809,8 @@ class App {
     const icpCnt=icps.map(i=>fL.filter(l=>l.icp===i).length);
     this.mkChart('ch-icp',{type:'bar',data:{labels:icps,datasets:[{data:icpCnt,backgroundColor:[AZ9+'DD',AZ7+'DD',AZ+'DD',CO+'DD','#b9c8cbDD'],borderRadius:4}]},options:{indexAxis:'y',responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>{const t=icpCnt.reduce((a,b)=>a+b,0);return c.parsed.x+' leads ('+fmtPct(t?c.parsed.x/t:0)+')';}}}},scales:{x:{beginAtZero:true,ticks:{precision:0}}}}},
       (elm,chart)=>{const i=chart.data.labels[elm.index];this.showModal('Leads ICP '+i,'Todos os inputs',fL.filter(l=>l.icp===i),LEAD_COLS);});
-    const STs=['LEAD','OPORTUNIDADE','EM NEGOCIAÇÃO','PAUSADA','VENDIDA','PERDIDA'];
-    const stCol={'LEAD':'#8A7A78','OPORTUNIDADE':'#96731F','EM NEGOCIAÇÃO':'#8A5A2B','PAUSADA':'#3B5A80','VENDIDA':'#2E5F62','PERDIDA':'#B0463F'};
+    const STs=['REATIVAR','LEAD','OPORTUNIDADE','EM NEGOCIAÇÃO','PAUSADA','VENDIDA','PERDIDA'];
+    const stCol={'REATIVAR':'#7D4B8F','LEAD':'#8A7A78','OPORTUNIDADE':'#96731F','EM NEGOCIAÇÃO':'#8A5A2B','PAUSADA':'#3B5A80','VENDIDA':'#2E5F62','PERDIDA':'#B0463F'};
     const stCnt=STs.map(x=>fL.filter(l=>l.status===x).length);
     const stVal=STs.map(x=>fL.filter(l=>l.status===x).reduce((a,l)=>a+(l.valor||0),0));
     /* 18/08/2026 — removido o eixo duplo (R$ numa escala + Quantidade em outra no mesmo gráfico):
@@ -2965,7 +2972,6 @@ ${multiRows?`<table><thead><tr><th>Envio</th><th>Empresa</th><th>Serviço</th><t
 <table><thead><tr><th>Envio</th><th>Empresa</th><th>Serviço</th><th>Consultor</th><th class="r">Valor</th></tr></thead><tbody>${topRows}</tbody></table>
 <h2>Eventos</h2>
 <div>${img('ch-eventos')}</div>
-<div class="pb"></div><h2>Insights e recomendações — 2026 (YTD até 07/07)</h2><div class="kgrid"><div class="k"><div class="l">Meta anual</div><div class="v">35,0%</div><div class="c">R$ 1,40 mi de R$ 4,0 mi · ano 52% decorrido</div></div><div class="k"><div class="l">Recorrente</div><div class="v">24,8%</div><div class="c">R$ 794 mil de R$ 3,2 mi — atrasado</div></div><div class="k"><div class="l">Pontual</div><div class="v">75,7%</div><div class="c">R$ 605 mil de R$ 800 mil — adiantado</div></div><div class="k"><div class="l">Conversão funil</div><div class="v">58% → 42%</div><div class="c">lead→proposta → proposta→venda</div></div><div class="k"><div class="l">Tempo de proposta</div><div class="v">3,4 dias</div><div class="c">média lead → envio</div></div></div><div class="two"><div><div style="font-family:'Montserrat Alternates',sans-serif;color:#5E2A30;font-weight:700;margin:4px 0 6px">O que os números dizem</div><table><thead><tr><th>Achado</th><th>Leitura</th></tr></thead><tbody><tr><td><b>Recorrente é o maior gap</b></td><td>Em 24,8% da meta com 52% do ano corrido; só 6 vendas recorrentes. É a alavanca prioritária para os R$ 4 mi.</td></tr><tr><td><b>Pontual segura o resultado</b></td><td>Quase batido (75,7%). Bom no curto prazo, mas cria dependência de receita não recorrente.</td></tr><tr><td><b>ICP A concentra a receita</b></td><td>ICP A responde por ~94% do valor vendido (R$ 1,32 mi de R$ 1,40 mi). B e C convertem pouco valor.</td></tr><tr><td><b>Relacionamento e base ativa vendem</b></td><td>Relacionamento (R$ 638 mil) + Cliente ativo (R$ 527 mil) = 83% do valor. Canais pagos quase não aparecem em venda.</td></tr><tr><td><b>Evento gera lead, não proposta</b></td><td>Maior fonte de leads (62), mas só 8% viram proposta — o oposto de Cliente ativo/Relacionamento (~100%).</td></tr><tr><td><b>Propostas "MKT" não fecham</b></td><td>32 propostas / R$ 4,3 mi marcadas com consultor MKT geraram 1 venda de R$ 6,4 mil. Sinal de falta de dono/follow-up no fechamento.</td></tr></tbody></table></div><div><div style="font-family:'Montserrat Alternates',sans-serif;color:#5E2A30;font-weight:700;margin:4px 0 6px">Ações sugeridas</div><table><thead><tr><th>#</th><th>Ação</th><th>Prioridade</th></tr></thead><tbody><tr><td>1</td><td>Criar meta e pipeline específicos de <b>recorrente</b> por consultor; revisar propostas recorrentes em aberto.</td><td style="color:#B0463F;font-weight:700">Alta</td></tr><tr><td>2</td><td>Atribuir <b>dono de fechamento</b> às propostas "MKT" (R$ 4,3 mi) e instituir cadência de follow-up.</td><td style="color:#B0463F;font-weight:700">Alta</td></tr><tr><td>3</td><td>Requalificar leads de <b>Evento</b>: roteiro de nutrição pós-evento para elevar os 8% de conversão em proposta.</td><td style="color:#8B3A42;font-weight:700">Média</td></tr><tr><td>4</td><td>Concentrar esforço em <b>ICP A</b> e nos canais de relacionamento/base ativa (maior retorno por proposta).</td><td style="color:#8B3A42;font-weight:700">Média</td></tr><tr><td>5</td><td>Padronizar o preenchimento de <b>TIPO</b> e <b>FONTE</b> no cadastro para manter os indicadores confiáveis.</td><td style="color:#8B3A42;font-weight:700">Contínua</td></tr></tbody></table><div style="font-size:8.5px;color:#8A7A78;margin-top:4px">Base tratada: Acrisure classificada como Recorrente, CTG como Pontual, linha órfã GERDAU/Charqueadas excluída e FONTE padronizada (51→16 categorias).</div></div></div><div class="foot"><span><b>ElevaLife</b> · Cuidado que gera resultado</span><span>Fonte: base viva (/api) · Confidencial — uso interno</span></div>
 </body></html>`);
     w.document.close();
   }
