@@ -2884,7 +2884,8 @@ class App {
     const med=a=>{if(!a.length)return null;const s=a.slice().sort((x,y)=>x-y),m=s.length>>1;return s.length%2?s[m]:(s[m-1]+s[m])/2;};
     const dd=v=>v==null?'—':(Math.round(v)+(Math.round(v)===1?' dia':' dias'));
     const calc=(src,ini,fim)=>{const r={ok:[],mesmo:0,inv:0,sem:0};src.forEach(l=>{const a=dia(ini(l)),b=dia(fim(l));if(a==null||b==null){r.sem++;return;}const d=b-a;if(d<0)r.inv++;else if(d===0)r.mesmo++;else r.ok.push(Object.assign({},l,{_dias:d}));});return r;};
-    const nova=l=>(typeof window._natInfo==='function')?window._natInfo(l).k==='NOVA':l.tc!=='ATUAL';
+    const nat=l=>(typeof window._natInfo==='function')?window._natInfo(l).k:(l.tc!=='ATUAL'?'NOVA':'CROSS');
+    const nova=l=>nat(l)==='NOVA';
     const P=calc(this.fP,l=>l.dt,l=>l.envio);
     const vend=(RAW.vendidos||[]).filter(l=>_saleDtReal(l)).map(l=>Object.assign({},l,{_venda:_saleDtReal(l)}));
     const V=calc(vend,l=>l.envio,l=>l._venda);
@@ -2893,7 +2894,7 @@ class App {
       const ds=R.ok.map(l=>l._dias), n=ds.length;
       /* 17/12/2026 (Léo): as duas naturezas em destaque no próprio card, sem precisar filtrar; o geral vai em letra menor. */
       const linha=(rot,arr)=>'<div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;padding:5px 0;border-bottom:1px solid #EADDE0"><span style="font-size:12px;font-weight:600">'+rot+'</span><span style="text-align:right;white-space:nowrap"><span style="font-size:20px;font-weight:800;color:var(--azul-900)">'+dd(med(arr))+'</span> <span style="font-size:11px;color:var(--mut)">'+arr.length+(arr.length===1?' caso':' casos')+'</span></span></div>';
-      el(id+'-s').innerHTML=linha('Novas vendas',R.ok.filter(nova).map(l=>l._dias))+linha('Upsell / cross-sell',R.ok.filter(l=>!nova(l)).map(l=>l._dias));
+      el(id+'-s').innerHTML=linha('Novas vendas',R.ok.filter(nova).map(l=>l._dias))+linha('Upsell',R.ok.filter(l=>nat(l)==='UPSELL').map(l=>l._dias))+linha('Cross-sell',R.ok.filter(l=>nat(l)==='CROSS').map(l=>l._dias));
       el(id).textContent=n?('Geral: '+dd(med(ds))+' · '+n+(n===1?' caso':' casos')):'sem casos no período';
       el(id+'-c').textContent=n?('média geral '+dd(ds.reduce((a,b)=>a+b,0)/n)):'';
       const fora=[]; if(R.mesmo)fora.push(R.mesmo+' no mesmo dia'); if(R.inv)fora.push(R.inv+' com data invertida'); if(R.sem)fora.push(R.sem+' sem data');
