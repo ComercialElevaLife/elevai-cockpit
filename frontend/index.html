@@ -568,6 +568,17 @@ td .up{color:var(--ok);font-weight:700}
     <div class="card"><h3>Leads e propostas por mês</h3><div class="ch sm"><canvas id="ch-mes"></canvas></div><div class="hint">Leads pela data de entrada; propostas pela data de envio. Clique num ponto para ver os leads do mês</div></div>
   </div>
 
+  <div class="section-title">Tempo de venda</div>
+  <div class="kpis">
+    <div class="kpi" style="cursor:pointer"><div class="lbl">Lead → proposta enviada</div><div class="val" id="tv-p">—</div><div class="chg" id="tv-p-c"></div><div class="chg" id="tv-p-s"></div><div class="chg" id="tv-p-x" style="font-size:11px;color:var(--mut)"></div></div>
+    <div class="kpi" style="cursor:pointer"><div class="lbl">Proposta → venda</div><div class="val" id="tv-v">—</div><div class="chg" id="tv-v-c"></div><div class="chg" id="tv-v-s"></div><div class="chg" id="tv-v-x" style="font-size:11px;color:var(--mut)"></div></div>
+    <div class="kpi coral" style="cursor:pointer;border-top-color:#C9822B"><div class="lbl">Propostas abertas há mais de 30 dias (hoje)</div><div class="val" id="tv-a">—</div><div class="chg" id="tv-a-c"></div><div class="chg" id="tv-a-x" style="font-size:11px;color:var(--mut)"></div></div>
+  </div>
+  <div class="grid g2">
+    <div class="card"><h3>Quantos casos em cada faixa de tempo</h3><div class="ch sm"><canvas id="ch-tv-faixa"></canvas></div><div class="hint">Mediana: metade dos casos levou menos, metade levou mais. Propostas contam pela data de envio; vendas, pela data de fechamento. Clique numa barra para ver os registros</div></div>
+    <div class="card"><h3>Propostas em aberto: há quanto tempo foram enviadas</h3><div class="ch sm"><canvas id="ch-tv-abertas"></canvas></div><div class="hint">Situação de hoje, qualquer que seja o período filtrado (os demais filtros valem). Clique numa barra para ver os registros</div></div>
+  </div>
+
   <div class="section-title">Status atual dos leads que entraram no período</div>
   <div class="grid g2">
     <div class="card"><h3>Valor (R$) por status</h3><div class="ch sm"><canvas id="ch-status"></canvas></div><div class="hint">Clique numa barra para detalhar</div></div>
@@ -1466,6 +1477,7 @@ function renderActive(force){
   RENDERED[ACTIVE]=_s;
   if(ACTIVE==='painel'){
     try{ PAINEL.render({leads:filteredLeads,vendas:filteredVendas,vendidos:filteredLeadsVendidos,propostas:filteredLeadsPropostas,eventos:STORE.eventos,
+      abertas:STORE.leads.filter(r=>(r.status==='EM NEGOCIAÇÃO'||r.status==='NA MESA')&&r.inativo!=='SIM'&&passDims(r,true)),
       de:(F.de||'2024-01-01'),ate:(F.ate||(new Date().getFullYear()+'-12-31'))}); }catch(e){console.error('painel',e);}
   }else if(ACTIVE==='crm'){
     try{ CRM.render(_kbLeads()); }catch(e){console.error('crm',e);}
@@ -2582,7 +2594,7 @@ class App {
     while(k<=b && this.keys.length<600){ this.keys.push(k); k = (k%100===12)? k+89 : k+1; }
     this.labels=this.keys.map(x=>MESES[(x%100)-1]+'/'+String(Math.floor(x/100)).slice(2));
     this.nMeses=this.keys.length;
-    this.exec(); this.metasMes(); this.funil(); this.propostas(); this.eventos();
+    this.exec(); this.metasMes(); this.funil(); this.tempoVenda(); this.propostas(); this.eventos();
   }
   mkChart(id,cfg,onclick){
     try{
@@ -2617,7 +2629,7 @@ class App {
     const sc=this._msort.col;
     if(sc!==null){const t=cols[sc][2],k=cols[sc][0],d=this._msort.dir;
       rows=rows.slice().sort((a,b)=>{let x=a[k],y=b[k];
-        if(t==='m')return ((+x||0)-(+y||0))*d;
+        if(t==='m'||t==='n')return ((+x||0)-(+y||0))*d;
         x=(x==null?'':''+x); y=(y==null?'':''+y);
         if(t!=='d'){x=x.toLowerCase();y=y.toLowerCase();}
         return (x<y?-1:x>y?1:0)*d;});}
@@ -2825,6 +2837,49 @@ class App {
       (elm,chart)=>{const x=STs[elm.index];this.showModal('Propostas — '+x,'Registros com status '+x,fL.filter(l=>l.status===x),LEAD_COLS);});
     const sg=el('status-kpis'); if(sg){sg.innerHTML=STs.map((x,k)=>`<div class="stcard" style="border-top:3px solid ${stCol[x]}"><div class="stl">${x}</div><div class="stv">${stCnt[k]}</div><div class="stc">${fmtBRLc(stVal[k])}</div></div>`).join('');}
   }
+  /* 17/12/2026 (Léo, pedido da reunião de KPIs): tempo de venda. Lead → proposta = envio − entrada; proposta → venda = fechamento − envio.
+     Mediana só dos casos com 1 dia ou mais: registros com tudo no mesmo dia (card cadastrado já na proposta/fechamento) e com datas invertidas ficam de fora e são informados no card. */
+  tempoVenda(){
+    if(!el('tv-p'))return;
+    const dia=s=>{const m=/^(\d{4})-(\d{2})-(\d{2})/.exec(String(s||''));return m?Date.UTC(+m[1],+m[2]-1,+m[3])/864e5:null;};
+    const med=a=>{if(!a.length)return null;const s=a.slice().sort((x,y)=>x-y),m=s.length>>1;return s.length%2?s[m]:(s[m-1]+s[m])/2;};
+    const dd=v=>v==null?'—':(Math.round(v)+(Math.round(v)===1?' dia':' dias'));
+    const calc=(src,ini,fim)=>{const r={ok:[],mesmo:0,inv:0,sem:0};src.forEach(l=>{const a=dia(ini(l)),b=dia(fim(l));if(a==null||b==null){r.sem++;return;}const d=b-a;if(d<0)r.inv++;else if(d===0)r.mesmo++;else r.ok.push(Object.assign({},l,{_dias:d}));});return r;};
+    const nova=l=>(typeof window._natInfo==='function')?window._natInfo(l).k==='NOVA':l.tc!=='ATUAL';
+    const P=calc(this.fP,l=>l.dt,l=>l.envio);
+    const vend=(RAW.vendidos||[]).filter(l=>_saleDtReal(l)).map(l=>Object.assign({},l,{_venda:_saleDtReal(l)}));
+    const V=calc(vend,l=>l.envio,l=>l._venda);
+    const colsP=[['_dias','Dias','n']].concat(LEAD_COLS), colsV=[['_dias','Dias','n'],['_venda','Venda','d']].concat(LEAD_COLS);
+    const card=(id,R,cols,titulo)=>{
+      const ds=R.ok.map(l=>l._dias), n=ds.length;
+      el(id).textContent=dd(med(ds));
+      el(id+'-c').textContent=n?('média '+dd(ds.reduce((a,b)=>a+b,0)/n)+' · '+n+(n===1?' caso':' casos')):'sem casos no período';
+      const mn=med(R.ok.filter(nova).map(l=>l._dias)), mb=med(R.ok.filter(l=>!nova(l)).map(l=>l._dias));
+      el(id+'-s').textContent=n?('Nova venda: '+dd(mn)+' · Base atual: '+dd(mb)):'';
+      const fora=[]; if(R.mesmo)fora.push(R.mesmo+' no mesmo dia'); if(R.inv)fora.push(R.inv+' com data invertida'); if(R.sem)fora.push(R.sem+' sem data');
+      el(id+'-x').textContent=fora.length?('Fora da conta: '+fora.join(' · ')):'';
+      el(id).parentNode.onclick=()=>this.showModal(titulo,'Casos com 1 dia ou mais',R.ok,cols);
+    };
+    card('tv-p',P,colsP,'Lead → proposta enviada'); card('tv-v',V,colsV,'Proposta → venda');
+    const F1=[[1,7,'1–7 dias'],[8,30,'8–30 dias'],[31,90,'31–90 dias'],[91,1e9,'+90 dias']];
+    const emF=(arr,f)=>arr.filter(l=>l._dias>=f[0]&&l._dias<=f[1]);
+    this.mkChart('ch-tv-faixa',{type:'bar',data:{labels:F1.map(f=>f[2]),datasets:[
+      {label:'Lead → proposta',data:F1.map(f=>emF(P.ok,f).length),backgroundColor:'#C99AA0',borderRadius:4},
+      {label:'Proposta → venda',data:F1.map(f=>emF(V.ok,f).length),backgroundColor:AZ9,borderRadius:4}
+    ]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'top',labels:{usePointStyle:true}}},scales:{x:{grid:{display:false}},y:{beginAtZero:true,ticks:{precision:0}}}}},
+      (elm)=>{const f=F1[elm.index],ehP=elm.datasetIndex===0;this.showModal((ehP?'Lead → proposta':'Proposta → venda')+' — '+f[2],'Casos da faixa',emF(ehP?P.ok:V.ok,f),ehP?colsP:colsV);});
+    const t=new Date(), hoje=Date.UTC(t.getFullYear(),t.getMonth(),t.getDate())/864e5;
+    const todas=RAW.abertas||[];
+    const A=todas.filter(l=>dia(l.envio)!=null).map(l=>Object.assign({},l,{_dias:Math.max(0,hoje-dia(l.envio))}));
+    const F2=[[0,7,'0–7 dias'],[8,30,'8–30 dias'],[31,90,'31–90 dias'],[91,1e9,'+90 dias']];
+    const velhas=A.filter(l=>l._dias>30);
+    el('tv-a').textContent=velhas.length;
+    el('tv-a-c').textContent=A.length?('de '+A.length+' em aberto · mediana '+dd(med(A.map(l=>l._dias)))+' · '+fmtBRLc(velhas.reduce((s,l)=>s+(l.valor||0),0))):'nenhuma proposta em aberto';
+    el('tv-a-x').textContent=todas.length>A.length?((todas.length-A.length)+' sem data de envio'):'';
+    el('tv-a').parentNode.onclick=()=>this.showModal('Propostas abertas há mais de 30 dias','Dias desde o envio até hoje',velhas.slice().sort((a,b)=>b._dias-a._dias),colsP);
+    this.mkChart('ch-tv-abertas',{type:'bar',data:{labels:F2.map(f=>f[2]),datasets:[{data:F2.map(f=>emF(A,f).length),backgroundColor:['#C99AA0',AZ7,'#C9822B','#B23A48'],borderRadius:4}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{x:{grid:{display:false}},y:{beginAtZero:true,ticks:{precision:0}}}}},
+      (elm)=>{const f=F2[elm.index];this.showModal('Propostas em aberto — '+f[2],'Dias desde o envio até hoje',emF(A,f),colsP);});
+  }
   // ---------- propostas ----------
   propostas(){
     const props=this.fP;
@@ -3011,7 +3066,7 @@ var _hojeBR=_pz(_hj.getDate())+'/'+_pz(_hj.getMonth()+1)+'/'+_hj.getFullYear();
 var CFG={metas:RAW.metas,dataRef:_hojeBR,dataISO:_hojeISO};
 function paRender(d){
   d=d||{};
-  RAW={leads:d.leads||[],vendas:d.vendas||[],vendidos:d.vendidos||null,propostas:d.propostas||null,eventos:d.eventos||[],metas:CFG.metas,dataRef:CFG.dataRef,dataISO:CFG.dataISO,de:d.de||'',ate:d.ate||''};
+  RAW={leads:d.leads||[],vendas:d.vendas||[],vendidos:d.vendidos||null,propostas:d.propostas||null,abertas:d.abertas||[],eventos:d.eventos||[],metas:CFG.metas,dataRef:CFG.dataRef,dataISO:CFG.dataISO,de:d.de||'',ate:d.ate||''};
   try{ if(!app){app=new App();} else {app.setup();} }catch(e){console.error('painel setup',e);}
   try{ el('f-de').value=d.de||'1900-01-01'; el('f-ate').value=d.ate||'2999-12-31'; }catch(e){}
   try{ app.apply(); }catch(e){console.error('painel apply',e);}
