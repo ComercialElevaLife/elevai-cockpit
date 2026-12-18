@@ -11,14 +11,12 @@ jobs:
     name: Build and Deploy
     steps:
       - uses: actions/checkout@v4
-      # 17/12/2026 (Léo): a versão nova do cliente de publicação da Microsoft (dentro de Azure/static-web-apps-deploy@v1)
-      # recusa "node:18" ("Function language info isn't provided"). Fixada aqui a mesma imagem que publicou em 11/12/2026.
-      # Provisório: planejar a troca do Node 18 (sem suporte) e então voltar para Azure/static-web-apps-deploy@v1.
+      # 18/12/2026 (Léo): API migrada de Node 18 (sem suporte desde 31/05/2025) para Node 22
+      # (frontend/staticwebapp.config.json e api/package.json). Volta o publicador padrão da Microsoft,
+      # no lugar da imagem antiga fixada em 17/12/2026 como contorno.
       - name: Deploy para Azure Static Web Apps
-        uses: docker://mcr.microsoft.com/appsvc/staticappsclient@sha256:026b202feacf67ec0acd4846a1d17953f6c3c8ff912a1c0ec29aa6000a495f12
+        uses: Azure/static-web-apps-deploy@v1
         with:
-          entrypoint: /bin/sh
-          args: -c "cd /bin/staticsites && ./StaticSitesClient upload"
           azure_static_web_apps_api_token: ${{ secrets.AZURE_STATIC_WEB_APPS_API_TOKEN }}
           action: "upload"
           app_location: "frontend"
