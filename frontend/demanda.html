@@ -109,24 +109,26 @@ button{font:inherit;font-weight:700;border:0;border-radius:12px;min-height:46px;
   <div class="hp" aria-hidden="true"><label>Website<input id="website" name="website" tabindex="-1" autocomplete="off"></label></div>
   <section>
    <h2><b>1</b>Sobre a empresa</h2>
-   <p class="sub">Quais serviços vamos analisar? <span class="note">Pode marcar mais de um.</span></p>
-   <div class="chips svcs-ck" id="svcs" role="group" aria-label="Serviços"></div>
-   <p class="sub" style="margin-top:14px">Este levantamento é para:</p>
-   <div class="fmt" id="fmts" role="radiogroup" aria-label="Formato do levantamento"></div>
    <div class="row">
     <div style="grid-column:1/-1"><label for="empresa">Empresa *</label><input id="empresa" name="empresa" autocomplete="organization" required maxlength="160"></div>
     <div><label for="nome">Nome *</label><input id="nome" name="nome" autocomplete="name" required maxlength="160"></div>
     <div><label for="cargo">Cargo</label><input id="cargo" name="cargo" autocomplete="organization-title" maxlength="120"></div>
    </div>
+   <p class="sub" style="margin-top:16px">Este levantamento é para:</p>
+   <div class="fmt" id="fmts" role="radiogroup" aria-label="Formato do levantamento"></div>
+   <div id="svcBox" hidden>
+    <p class="sub" style="margin-top:16px">Quais serviços vamos analisar? <span class="note">Pode marcar mais de um.</span></p>
+    <div class="chips svcs-ck" id="svcs" role="group" aria-label="Serviços"></div>
+   </div>
   </section>
 
-  <section>
+  <section id="szBox" hidden>
    <h2><b>2</b>Porte</h2>
-   <p class="sub" id="szVazio">Escolha acima se o levantamento é corporativo ou de uma unidade.</p>
+   <p class="sub" id="szVazio" hidden></p>
    <div id="sz"></div>
   </section>
 
-  <section id="lvlsBox">
+  <section id="lvlsBox" hidden>
    <h2>Como responder a maturidade</h2>
    <p class="sub">Para cada tema, marque o nível que melhor descreve a empresa hoje. <strong>1 = ponto mais frágil, precisa de mais apoio · 5 = totalmente estruturado.</strong></p>
    <div class="lvls" id="lvls" aria-hidden="true"></div>
@@ -134,7 +136,7 @@ button{font:inherit;font-weight:700;border:0;border-radius:12px;min-height:46px;
 
   <div id="blocos"></div>
 
-  <section class="final">
+  <section class="final" id="fimBox" hidden>
    <h2><b id="nFim">3</b>Para fechar</h2>
    <label for="obs">Há algo que já imaginam para o projeto? <span class="note" id="obsHint">(opcional · ex.: presença do profissional, frequência, prioridades)</span></label>
    <textarea id="obs" name="obs" rows="2" maxlength="1500"></textarea>
@@ -213,7 +215,9 @@ function montar(){
     }
     $('sz').innerHTML=h+CH('p-inicio','Quando pretendem começar',D.INICIO);
   }
-  $('lvlsBox').hidden=!ks.length;
+  /* abre por etapas: formato → serviços → porte, maturidade, blocos e envio */
+  var pronto=!!f&&ks.length>0;
+  $('svcBox').hidden=!f;$('szBox').hidden=!pronto;$('lvlsBox').hidden=!pronto;$('fimBox').hidden=!pronto;$('blocos').hidden=!pronto;
   $('blocos').innerHTML=ks.map(function(k,i){
     var svc=S[k],n=i+3,esp=(f==='corp'?svc.corp:f==='unid'?svc.unid:[]).filter(function(p){return !COMUM[p[0]];});
     return '<section class="blk"><h2><b>'+n+'</b>'+esc(svc.nome)+'</h2>'+
@@ -265,10 +269,9 @@ async function enviar(){
 }
 $('f').addEventListener('submit',function(e){
   e.preventDefault();var say=function(t){$('msg').textContent=t;};
-  var ks=sel();
-  if(!ks.length){say('Marque pelo menos um serviço no início do formulário.');$('sv-ergo').focus();return;}
-  var f=val('fmt');
+  var ks=sel(),f=val('fmt');
   if(!f){say('Escolha no início se o levantamento é corporativo ou de uma unidade.');$('fmt-corp').focus();return;}
+  if(!ks.length){say('Marque pelo menos um serviço no início do formulário.');$('sv-ergo').focus();return;}
   var miss=['empresa','nome'].filter(function(i){return !$(i).value.trim();})[0];
   if(miss){say('Preencha empresa e nome no início do formulário.');$(miss).focus();return;}
   var req=(f==='corp'?['colOper']:['colab','colOper']).filter(function(k){return !$('n-'+k).value.trim();})[0];
