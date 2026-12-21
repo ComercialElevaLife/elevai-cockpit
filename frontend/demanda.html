@@ -230,11 +230,18 @@ function montar(){
       (esp.length?'<div class="esp">'+esp.map(function(p){return CH('p-'+k+'-'+p[0],p[1],p[2]);}).join('')+'</div>':'')+
       '<div class="inv"><p class="invt">Qual o investimento desejado para '+esc(svc.nome)+'?</p><p class="sub">O budget que a empresa gostaria de destinar a essa frente. Uma faixa já basta.</p>'+
       '<div class="fmt" role="radiogroup" aria-label="Tipo de investimento">'+D.TIPO.map(function(x){return '<label class="opt card"><input type="radio" id="'+k+'-btipo-'+slug(x)+'" name="'+k+'-btipo" value="'+esc(x)+'"><span><strong>'+esc(x)+'</strong>'+esc(D.TIPO_DESC[x]||'')+'</span></label>';}).join('')+'</div>'+
-      '<div class="budget">'+svc.budget.map(function(x){return radio(k+'-bud',x);}).join('')+'</div></div></section>';
+      '<p class="sub budv" data-svc="'+k+'" data-t="">Escolha acima se o valor é mensal ou do projeto total para ver as faixas.</p>'+
+      '<div class="budget" data-svc="'+k+'" data-t="Valor mensal" hidden>'+svc.budget.map(function(x){return radio(k+'-budm',x);}).join('')+'</div>'+
+      '<div class="budget" data-svc="'+k+'" data-t="Valor total do projeto" hidden>'+D.BUDGET_TOTAL.map(function(x){return radio(k+'-budt',x);}).join('')+'</div></div></section>';
   }).join('');
   $('nFim').textContent=ks.length+3;
   restore(o);
+  ks.forEach(faixas);
 }
+/* mostra só as faixas do tipo escolhido (mensal ou projeto total) */
+function faixas(k){var t=val(k+'-btipo');document.querySelectorAll('#blocos [data-svc="'+k+'"]').forEach(function(e){e.hidden=e.dataset.t!==t;});}
+function bud(k){var t=val(k+'-btipo');return t==='Valor total do projeto'?val(k+'-budt'):t?val(k+'-budm'):'';}
+$('blocos').addEventListener('change',function(e){var m=/^(\w+)-btipo$/.exec(e.target.name||'');if(m)faixas(m[1]);});
 document.querySelectorAll('input[name="fmt"]').forEach(function(e){e.addEventListener('change',montar);});
 document.querySelectorAll('#svcs input').forEach(function(e){e.addEventListener('change',montar);});
 montar();
@@ -244,7 +251,7 @@ function dados(k){
   D.campos(k,f).forEach(function(c){var key=c[0],el=$('n-'+key);
     porte[key]=key==='fmt'?D.FORMATOS[f][0]:el?el.value.trim().slice(0,120):(val('p-'+k+'-'+key)||val('p-'+key));});
   return {empresa:$('empresa').value.trim(),nome:$('nome').value.trim(),cargo:$('cargo').value.trim(),
-    notas:S[k].temas.map(function(_,j){return +val(k+'-t'+j)||0;}),porte:porte,investimento:val(k+'-bud'),investimentoTipo:val(k+'-btipo'),obs:$('obs').value.trim()};
+    notas:S[k].temas.map(function(_,j){return +val(k+'-t'+j)||0;}),porte:porte,investimento:bud(k),investimentoTipo:val(k+'-btipo'),obs:$('obs').value.trim()};
 }
 var grupo='',enviados={};
 async function enviar(){
@@ -282,7 +289,8 @@ $('f').addEventListener('submit',function(e){
   for(var i=0;i<ks.length;i++){var k=ks[i],svc=S[k];
     var faltam=svc.temas.filter(function(_,j){return !val(k+'-t'+j);}).length;
     if(faltam){say(svc.nome+': marque o nível de maturidade de todos os temas ('+faltam+' sem resposta).');return;}
-    if(!val(k+'-bud')){say(svc.nome+': escolha uma faixa de investimento (pode ser "Ainda não definido").');return;}
+    if(!val(k+'-btipo')){say(svc.nome+': escolha se o investimento é mensal ou do projeto total.');return;}
+    if(!bud(k)){say(svc.nome+': escolha uma faixa de investimento (pode ser "Ainda não definido").');return;}
   }
   say('');enviar();
 });

@@ -23,6 +23,8 @@ var TURNOS=['1','2','3'];
 var INICIO=['Em até 30 dias','1 a 3 meses','3 a 6 meses','Sem data'];
 var TIPO=['Valor mensal','Valor total do projeto'];
 /* 21/12/2026 -- Rafa: tipo do investimento em cartões, como o formato; descrição de cada um. */
+/* 21/12/2026 -- Rafa: as faixas de cada serviço valem para o valor MENSAL; para o valor total do projeto, faixas maiores e iguais para todos. */
+var BUDGET_TOTAL=['Até R$ 100 mil','R$ 100 a 200 mil','Acima de R$ 200 mil','Ainda não definido'];
 var TIPO_DESC={'Valor mensal':'Contrato recorrente, valor por mês','Valor total do projeto':'Escopo fechado, valor do projeto inteiro'};
 var FORMATOS={corp:['Corporativo','Várias unidades, visão do grupo como um todo'],unid:['Unidade','Uma planta, escritório ou site específico']};
 /* Grade numérica do formato corporativo: [chave nº unidades, chave colaboradores, rótulo] */
@@ -162,5 +164,5 @@ function resumo(k,d){
   return L.join('\n');
 }
 
-window.DEMANDA={SERVICOS:S,NIVEIS:NIVEIS,TIPO:TIPO,TIPO_DESC:TIPO_DESC,FORMATOS:FORMATOS,GRADE:GRADE,TIPO_UNID:TIPO_UNID,INICIO:INICIO,campos:campos,media:media,nivel:nivel,equipe:equipe,leitura:leitura,resumo:resumo};
+window.DEMANDA={SERVICOS:S,NIVEIS:NIVEIS,TIPO:TIPO,TIPO_DESC:TIPO_DESC,BUDGET_TOTAL:BUDGET_TOTAL,FORMATOS:FORMATOS,GRADE:GRADE,TIPO_UNID:TIPO_UNID,INICIO:INICIO,campos:campos,media:media,nivel:nivel,equipe:equipe,leitura:leitura,resumo:resumo};
 })();
