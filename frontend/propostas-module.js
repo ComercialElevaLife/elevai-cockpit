@@ -1326,11 +1326,11 @@ function preencherDemanda(d){
   if(!d)return;
   var ex=function(s,re){var m=String(s||'').match(re);return m?m[0]:'';};
   $('f-cliente').value=d.empresa||'';
-  if(d.unidade)$('f-unid').value=d.unidade;
   if(d.nome){$('f-ac').value=d.nome+(d.cargo?' · '+d.cargo:'');$('e-contato').value=d.nome;EMF['e-contato']=true;}
   var mail=ex(d.email,/[^\s,;<>]+@[^\s,;<>]+\.[a-z]{2,}/i);if(mail){$('e-para').value=mail;EMF['e-para']=true;}
   var MAP={ergo:['s-ergo'],gl:['s-gl'],fisio:['s-fisio'],masso:['s-masso'],enf:['s-enf']};
   var ids=MAP[d.servico]||[],porte={};try{porte=(JSON.parse(d.respostasJson||'{}').porte)||{};}catch(e){}
+  if(d.unidade||porte.local)$('f-unid').value=d.unidade||porte.local;
   if(d.servico==='enf'){if(porte.quem==='Médico do Trabalho')ids=['s-med'];else if(porte.quem==='Ambos')ids=['s-enf','s-med'];}
   ids.forEach(function(id){$(id).checked=true;});
   svcToggle();
