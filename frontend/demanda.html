@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#5E2A30">
+<meta name="robots" content="noindex">
+<title>ElevaLife · Análise de demanda</title>
+<!-- 21/12/2026 -- Léo: Analisador de demanda. Página PÚBLICA (sem login), como a lp.html.
+     Um formulário por serviço: /demanda?s=ergo | gl | fisio | enf | masso
+     Parâmetros opcionais gerados pelo Cockpit: cli (empresa pré-preenchida), cons (consultor), ref (id da oportunidade).
+     Grava só via POST /api/demanda-publico (só cria, nunca lê). Perguntas em demanda-servicos.js. -->
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#F5EFEA;--card:#fff;--ink:#3D2E30;--mut:#8A7A78;--w:#8B3A42;--deep:#5E2A30;--mid:#A34E56;--soft:#C99AA0;--pale:#F3E3E4;--ln:#E7D8D9}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 Montserrat,system-ui,sans-serif;overflow-x:clip}
+.band{padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.wrap{max-width:920px;margin:0 auto}
+header{background:#5E2A30;color:#fff;padding-block:28px 30px}
+.logo{font-weight:800;font-size:19px;letter-spacing:-.4px;opacity:.95}
+h1{font-size:clamp(26px,4vw,38px);line-height:1.15;margin:10px 0 8px;font-weight:800}
+header p{margin:0;max-width:66ch;color:#f3e3e4;font-size:15px}
+main{padding-block:20px 48px}
+section{background:var(--card);border-radius:16px;padding:20px 24px;margin-bottom:14px;border:1px solid var(--ln)}
+h2{font-size:19px;margin:0 0 2px;color:var(--deep);font-weight:800}
+h2 b{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--w);color:#fff;font-size:14px;margin-right:8px;vertical-align:2px}
+.sub{color:var(--mut);margin:0 0 12px;font-size:14px}
+label{display:block;font-weight:600;font-size:14px;margin:8px 0 5px}
+input,textarea{width:100%;font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:1.5px solid var(--ln);border-radius:10px;padding:9px 12px;min-height:44px}
+input:focus,textarea:focus,button:focus-visible{outline:3px solid var(--soft);outline-offset:2px}
+.row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 16px}
+.lvls{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin:0 0 12px}
+.lvls div{background:var(--pale);border-radius:10px;padding:8px 10px;font-size:12.5px;line-height:1.35}
+.lvls b{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--w);color:#fff;font-size:12px;margin-right:6px}
+.lvls strong{color:var(--deep)}.lvls strong::after{content:"";display:block;height:3px}
+.scale-head,.q{display:grid;grid-template-columns:minmax(0,1fr) repeat(5,46px);gap:4px;align-items:center}
+.scale-head{font-size:12px;color:var(--mut);text-align:center;padding-bottom:4px;border-bottom:1px solid var(--ln)}
+.scale-head span:first-child{text-align:left}
+.q{padding:7px 0;border-bottom:1px solid var(--ln)}
+.q p{margin:0;font-size:15px}
+.lk{position:relative;display:grid;place-items:center;margin:0}
+.lk input{position:absolute;opacity:0;width:44px;height:44px;margin:0;cursor:pointer}
+.lk span{width:36px;height:36px;border-radius:50%;border:2px solid var(--soft);display:grid;place-items:center;font-weight:700;color:var(--mid);pointer-events:none;font-size:14px}
+.lk input:checked+span{background:var(--w);border-color:var(--w);color:#fff}
+.lk input:focus-visible+span,.opt input:focus-visible+span{outline:3px solid var(--soft);outline-offset:2px}
+.pq{display:grid;grid-template-columns:220px minmax(0,1fr);gap:4px 14px;align-items:center;padding:6px 0;border-bottom:1px solid var(--ln)}
+.pq:last-child{border:0}
+.pq>span{font-weight:600;font-size:14px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.opt{position:relative;margin:0}
+.opt input{position:absolute;opacity:0;inset:0;width:100%;height:100%;margin:0;cursor:pointer}
+.opt span{display:inline-flex;align-items:center;min-height:40px;padding:6px 14px;border-radius:999px;border:1.5px solid var(--ln);background:var(--bg);font-size:14px;pointer-events:none}
+.opt input:checked+span{background:var(--w);border-color:var(--w);color:#fff;font-weight:600}
+.final{background:var(--w);color:#fff;border:0}
+.final h2{color:#fff}.final h2 b{background:#fff;color:#5E2A30}.final .sub{color:#f3e3e4}.final label{color:#fff}
+.final .opt span{background:rgba(255,255,255,.1);border-color:rgba(255,255,255,.4);color:#fff}
+.final .opt input:checked+span{background:#fff;color:#5E2A30;border-color:#fff}
+.final textarea{background:rgba(255,255,255,.95)}
+.budget{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.budget .opt span{width:100%;justify-content:center;text-align:center;border-radius:12px;min-height:50px;font-weight:700;font-size:15px}
+button{font:inherit;font-weight:700;border:0;border-radius:12px;min-height:46px;padding:10px 22px;cursor:pointer}
+.go{background:#fff;color:#5E2A30;font-size:16px;margin-top:14px}
+.go[disabled]{opacity:.6;cursor:wait}
+.sec{background:var(--pale);color:var(--deep)}
+#msg{font-size:14px;margin-top:10px;font-weight:600}
+#out{min-height:200px;font-size:13px;margin-top:10px}
+.bar{display:flex;flex-wrap:wrap;gap:10px}
+.hp{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
+.svcs{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}
+.svcs a{display:block;background:var(--card);border:1.5px solid var(--ln);border-radius:14px;padding:16px;color:var(--deep);font-weight:700;text-decoration:none}
+.svcs a:hover{border-color:var(--w)}
+.ok{text-align:center;padding:36px 24px}
+.ok .ic{width:72px;height:72px;border-radius:50%;background:var(--pale);color:var(--w);font-size:36px;display:grid;place-items:center;margin:0 auto 14px}
+.foot{text-align:center;font-size:12px;color:var(--mut);padding:0 0 24px}
+@media(max-width:640px){.row,.pq{grid-template-columns:minmax(0,1fr)}.budget{grid-template-columns:repeat(2,minmax(0,1fr))}.lvls{grid-template-columns:minmax(0,1fr)}.scale-head{display:none}.q{grid-template-columns:repeat(5,minmax(0,1fr))}.q p{grid-column:1/-1;margin-bottom:4px}}
+@media print{body{-webkit-print-color-adjust:exact;print-color-adjust:exact}.go,#msg,#done,.foot{display:none!important}section{break-inside:avoid}}
+</style>
+</head>
+<body>
+<header class="band"><div class="wrap">
+ <div class="logo">elevalife</div>
+ <h1 id="titulo">Análise de demanda</h1>
+ <p id="intro">Leva cerca de 5 minutos.</p>
+</div></header>
+
+<main class="band"><div class="wrap">
+ <div id="escolha" hidden>
+  <section><h2>Qual serviço vamos analisar?</h2><p class="sub">Escolha o formulário.</p><div class="svcs" id="svcs"></div></section>
+ </div>
+
+ <form id="f" novalidate hidden>
+  <div class="hp" aria-hidden="true"><label>Website<input id="website" name="website" tabindex="-1" autocomplete="off"></label></div>
+  <section>
+   <h2><b>1</b>Sobre a empresa</h2>
+   <div class="row">
+    <div><label for="empresa">Empresa *</label><input id="empresa" name="empresa" autocomplete="organization" required maxlength="160"></div>
+    <div><label for="unidade">Unidade e cidade</label><input id="unidade" name="unidade" maxlength="160"></div>
+    <div><label for="nome">Nome e cargo *</label><input id="nome" name="nome" autocomplete="name" required maxlength="160"></div>
+    <div><label for="email">E-mail e telefone *</label><input id="email" name="email" autocomplete="email" required maxlength="200"></div>
+   </div>
+  </section>
+
+  <section>
+   <h2><b>2</b>Nível de maturidade</h2>
+   <p class="sub">Para cada tema, marque o nível que melhor descreve a empresa hoje. <strong>1 = ponto mais frágil, precisa de mais apoio · 5 = totalmente estruturado.</strong></p>
+   <div class="lvls" id="lvls" aria-hidden="true"></div>
+   <div class="scale-head"><span>Tema</span><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span></div>
+   <div id="qs"></div>
+  </section>
+
+  <section>
+   <h2><b>3</b>Porte e formato</h2>
+   <div id="sz"></div>
+  </section>
+
+  <section class="final">
+   <h2><b>4</b><span id="budTit">Qual o investimento previsto?</span></h2>
+   <p class="sub">Uma faixa já basta para desenharmos a proposta dentro da realidade de vocês.</p>
+   <div class="chips" id="btipo"></div>
+   <label>Faixa de investimento</label>
+   <div class="budget" id="bud"></div>
+   <label for="obs">Algo mais que devemos saber? (opcional)</label>
+   <textarea id="obs" name="obs" rows="2" maxlength="1500"></textarea>
+   <button type="submit" class="go" id="go">Enviar respostas</button>
+   <div id="msg" role="status"></div>
+  </section>
+ </form>
+
+ <section id="done" class="ok" hidden>
+  <div class="ic">✓</div>
+  <h2>Respostas enviadas</h2>
+  <p class="sub" id="doneTxt">Obrigado! Nossa equipe comercial vai analisar e retornar com a proposta.</p>
+ </section>
+
+ <section id="falha" hidden>
+  <h2>Não conseguimos enviar agora</h2>
+  <p class="sub">Copie o resumo abaixo e envie para leonardo@elevalife.com.br · (11) 97850-2159.</p>
+  <div class="bar"><button type="button" class="sec" id="copy">Copiar respostas</button><button type="button" class="sec" id="retry">Tentar enviar de novo</button></div>
+  <textarea id="out" readonly aria-label="Resumo das respostas"></textarea>
+ </section>
+</div></main>
+<div class="foot">ElevaLife · Fisioterapia do Trabalho e Gestão de Ergonomia</div>
+
+<script src="/demanda-servicos.js"></script>
+<script>
+(function(){
+var D=window.DEMANDA,$=function(i){return document.getElementById(i);};
+var esc=function(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});};
+var slug=function(s){return String(s).normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/gi,'-').toLowerCase().replace(/^-|-$/g,'');};
+var P=new URLSearchParams(location.search),K=P.get('s'),svc=D.SERVICOS[K];
+if(!svc){
+  $('escolha').hidden=false;
+  $('svcs').innerHTML=Object.keys(D.SERVICOS).map(function(k){return '<a href="?s='+k+(P.get('cli')?'&cli='+encodeURIComponent(P.get('cli')):'')+'">'+esc(D.SERVICOS[k].nome)+'</a>';}).join('');
+  return;
+}
+document.title='ElevaLife · '+svc.nome+' · Análise de demanda';
+$('titulo').textContent=svc.nome+' · Análise de demanda';
+$('intro').textContent='Leva cerca de 5 minutos. '+svc.intro;
+$('budTit').textContent='Qual o investimento previsto para '+svc.nome+'?';
+if(P.get('cli'))$('empresa').value=P.get('cli').slice(0,160);
+var radio=function(n,x){return '<label class="opt"><input type="radio" id="'+n+'-'+slug(x)+'" name="'+n+'" value="'+esc(x)+'"><span>'+esc(x)+'</span></label>';};
+$('lvls').innerHTML=D.NIVEIS.map(function(n,i){return '<div><b>'+(i+1)+'</b><strong>'+esc(n[0])+'</strong>'+esc(n[1])+'</div>';}).join('');
+$('qs').innerHTML=svc.temas.map(function(t,i){return '<div class="q" role="radiogroup" aria-label="'+esc(t)+'"><p>'+esc(t)+'</p>'+[1,2,3,4,5].map(function(n){return '<label class="lk"><input type="radio" id="t'+i+'-'+n+'" name="t'+i+'" value="'+n+'" aria-label="'+n+' · '+esc(D.NIVEIS[n-1][0])+'"><span>'+n+'</span></label>';}).join('')+'</div>';}).join('');
+$('sz').innerHTML=svc.porte.map(function(p){return '<div class="pq"><span>'+esc(p[1])+'</span><div class="chips" role="radiogroup" aria-label="'+esc(p[1])+'">'+p[2].map(function(x){return radio('p-'+p[0],x);}).join('')+'</div></div>';}).join('');
+$('btipo').innerHTML=D.TIPO.map(function(x){return radio('btipo',x);}).join('');
+$('bud').innerHTML=svc.budget.map(function(x){return radio('bud',x);}).join('');
+$('f').hidden=false;
+
+var val=function(n){var e=document.querySelector('input[name="'+n+'"]:checked');return e?e.value:'';};
+function dados(){
+  var porte={};svc.porte.forEach(function(p){porte[p[0]]=val('p-'+p[0]);});
+  return {empresa:$('empresa').value.trim(),unidade:$('unidade').value.trim(),nome:$('nome').value.trim(),email:$('email').value.trim(),
+    notas:svc.temas.map(function(_,i){return +val('t'+i)||0;}),porte:porte,investimento:val('bud'),investimentoTipo:val('btipo'),obs:$('obs').value.trim()};
+}
+async function enviar(){
+  var d=dados(),l=D.leitura(K,d.notas,d.porte);
+  var body={website:$('website').value,servico:K,servicoNome:svc.nome,empresa:d.empresa,unidade:d.unidade,nome:d.nome,email:d.email,
+    cons:(P.get('cons')||'').slice(0,120),ref:(P.get('ref')||'').slice(0,60),
+    maturidade:l.maturidade,nivelDemanda:l.nivel,equipe:l.equipe,investimento:d.investimento,investimentoTipo:d.investimentoTipo,obs:d.obs,
+    respostas:{temas:svc.temas,notas:d.notas,porte:d.porte},resumo:D.resumo(K,d)};
+  $('go').disabled=true;$('msg').textContent='Enviando…';
+  try{
+    var r=await fetch('/api/demanda-publico',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+    var j=await r.json().catch(function(){return {};});
+    if(!r.ok||!j.ok)throw new Error(j.error||('HTTP '+r.status));
+    $('f').hidden=true;$('falha').hidden=true;$('done').hidden=false;scrollTo({top:0,behavior:'smooth'});
+  }catch(e){
+    $('out').value=body.resumo;$('falha').hidden=false;$('msg').textContent='';$('falha').scrollIntoView({behavior:'smooth'});
+  }finally{$('go').disabled=false;}
+}
+$('f').addEventListener('submit',function(e){
+  e.preventDefault();
+  var miss=['empresa','nome','email'].filter(function(i){return !$(i).value.trim();})[0];
+  if(miss){$('msg').textContent='Preencha empresa, nome e e-mail no início do formulário.';$(miss).focus();return;}
+  var faltam=svc.temas.filter(function(_,i){return !val('t'+i);}).length;
+  if(faltam){$('msg').textContent='Marque o nível de maturidade de todos os temas ('+faltam+' sem resposta).';return;}
+  if(!val('bud')){$('msg').textContent='Escolha uma faixa de investimento (pode ser "Ainda não definido").';return;}
+  enviar();
+});
+$('retry').onclick=enviar;
+$('copy').onclick=async function(){try{await navigator.clipboard.writeText($('out').value);this.textContent='Copiado';}catch(e){$('out').select();}};
+})();
+</script>
+</body>
+</html>

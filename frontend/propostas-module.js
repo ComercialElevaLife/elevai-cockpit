@@ -22,7 +22,10 @@ window.PropostasModule={
     R.innerHTML='<style>'+CSS_SLIDES+CSS_UI+'</style><div class="ui-root">'+HTML+'</div>';
     loadTpl(function(){ run(R); });
   },
-  refit:function(){ window.dispatchEvent(new Event('resize')); }
+  refit:function(){ window.dispatchEvent(new Event('resize')); },
+  /* 21/12/2026 -- Léo: Analisador de demanda -> "Levar para Proposta". Recebe uma resposta da lista
+     Demandas_Comercial e pré-preenche cliente/contato/serviço. Se o módulo ainda não terminou de montar, guarda e aplica depois. */
+  preencher:function(d){ if(this._fill) this._fill(d); else this._pend=d; }
 };
 function run(R){
 
@@ -1317,6 +1320,34 @@ $('e-send').onclick=function(){
 aplicarModelo();
 sigRefresh();carregarLeads(atualizarListas);
 if($('f-cliente').value)listarOportunidades();
+
+/* 21/12/2026 -- Léo: importação de uma resposta do Analisador de demanda (ver demanda-module.js). */
+function preencherDemanda(d){
+  if(!d)return;
+  var ex=function(s,re){var m=String(s||'').match(re);return m?m[0]:'';};
+  $('f-cliente').value=d.empresa||'';
+  $('f-unid').value=d.unidade||'';
+  if(d.nome){$('f-ac').value=d.nome;$('e-contato').value=d.nome;EMF['e-contato']=true;}
+  var mail=ex(d.email,/[^\s,;<>]+@[^\s,;<>]+\.[a-z]{2,}/i);if(mail){$('e-para').value=mail;EMF['e-para']=true;}
+  var MAP={ergo:['s-ergo'],gl:['s-gl'],fisio:['s-fisio'],masso:['s-masso'],enf:['s-enf']};
+  var ids=MAP[d.servico]||[],porte={};try{porte=(JSON.parse(d.respostasJson||'{}').porte)||{};}catch(e){}
+  if(d.servico==='enf'){if(porte.quem==='Médico do Trabalho')ids=['s-med'];else if(porte.quem==='Ambos')ids=['s-enf','s-med'];}
+  ids.forEach(function(id){$(id).checked=true;});
+  svcToggle();
+  try{$('f-cliente').dispatchEvent(new Event('input'));listarOportunidades();aplicarModelo();}catch(e){}
+  var old=R.getElementById('dm-banner');if(old)old.remove();
+  var b=document.createElement('div');b.id='dm-banner';
+  b.style.cssText='background:#F3E3E4;border:1px solid #C99AA0;border-radius:10px;padding:10px 12px;margin:0 0 12px;font-size:12.5px;line-height:1.45;color:#3D2E30';
+  var L=[['Serviço',d.servicoNome],['Demanda',(d.nivelDemanda||'—')+(d.maturidade?' · maturidade '+String(d.maturidade).replace('.',','):'')],['Equipe sugerida',d.equipe],['Investimento',(d.investimento||'—')+(d.investimentoTipo?' ('+String(d.investimentoTipo).toLowerCase()+')':'')]];
+  var cfg=(window.DEMANDA&&window.DEMANDA.SERVICOS[d.servico])||{porte:[]},rot={};cfg.porte.forEach(function(p){rot[p[0]]=p[1];});
+  Object.keys(porte).forEach(function(k){if(porte[k])L.push([rot[k]||k,porte[k]]);});
+  b.innerHTML='<div style="display:flex;justify-content:space-between;gap:8px"><b style="color:#5E2A30">Demanda importada do Analisador</b><button type="button" style="all:unset;cursor:pointer;color:#8A7A78" aria-label="Fechar">✕</button></div>'+L.map(function(x){return '<div><span style="color:#8A7A78">'+esc(x[0])+':</span> '+esc(x[1]||'—')+'</div>';}).join('');
+  b.querySelector('button').onclick=function(){b.remove();};
+  var side=R.querySelector('.ui-side');side.insertBefore(b,side.children[2]||null);side.scrollTop=0;
+  spMsg('Demanda de '+(d.empresa||'cliente')+' importada. Revise os parâmetros e gere a proposta.');
+}
+window.PropostasModule._fill=preencherDemanda;
+if(window.PropostasModule._pend){var _p=window.PropostasModule._pend;window.PropostasModule._pend=null;setTimeout(function(){preencherDemanda(_p);},0);}
 
 })();
 

@@ -326,6 +326,41 @@ const LISTS = {
       { name: 'alteradoPor', type: 'text' },
     ],
   },
+  // --- Analisador de demanda (21/12/2026, Léo): respostas dos formulários públicos por serviço (demanda.html).
+  // Criadas SEM login via /api/demanda-publico (só cria); lidas/atualizadas no Cockpit via /api/demandas.
+  // status: NOVA -> MIGRADA (quando levada para o módulo Propostas). Nomes sem dígito no final (ver aviso em obs3).
+  demandas: {
+    displayName: 'Demandas_Comercial',
+    lixeira: true,
+    titleFrom: 'empresa',
+    columns: [
+      { name: 'lixeiraEm', type: 'text' },
+      { name: 'lixeiraPor', type: 'text' },
+      { name: 'dt', type: 'text' },              // AAAA-MM-DD do preenchimento
+      { name: 'criadoEm', type: 'text' },        // ISO
+      { name: 'servico', type: 'text' },         // ergo | gl | fisio | enf | masso
+      { name: 'servicoNome', type: 'text' },
+      { name: 'empresa', type: 'text' },
+      { name: 'unidade', type: 'text' },
+      { name: 'nome', type: 'text' },            // nome e cargo
+      { name: 'email', type: 'text' },           // e-mail e telefone
+      { name: 'cons', type: 'text' },            // consultor que gerou o link (e-mail)
+      { name: 'ref', type: 'text' },             // id da oportunidade no Kanban (se o link veio de um card)
+      { name: 'maturidade', type: 'number' },    // média 1..5
+      { name: 'nivelDemanda', type: 'text' },    // alta | média | baixa
+      { name: 'equipe', type: 'text' },          // equipe sugerida
+      { name: 'investimento', type: 'text' },    // faixa escolhida
+      { name: 'investimentoTipo', type: 'text' },// mensal | total do projeto
+      { name: 'obs', type: 'text', long: true },
+      { name: 'respostasJson', type: 'text', long: true },
+      { name: 'resumo', type: 'text', long: true },
+      { name: 'status', type: 'text' },          // NOVA | MIGRADA
+      { name: 'migradoEm', type: 'text' },
+      { name: 'migradoPor', type: 'text' },
+      { name: 'alteradoEm', type: 'text' },
+      { name: 'alteradoPor', type: 'text' },
+    ],
+  },
   // --- Boas-vindas (11/12/2026, Léo): histórico do e-mail de boas-vindas (marco zero) de cada contrato.
   // Guarda rascunho/enviado, quando, para quem e por quem. NUNCA guarda valor/investimento do contrato.
   boasvindas: {

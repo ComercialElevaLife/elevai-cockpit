@@ -408,7 +408,13 @@ td .up{color:var(--ok);font-weight:700}
             <button class="subitem" data-v="campanhas"><span class="ic">📣</span><span class="lbl">Campanhas</span></button>
             <button class="subitem" data-v="okr"><span class="ic">🎯</span><span class="lbl">OKR</span></button>
             <button class="subitem" data-v="tarefas"><span class="ic">✅</span><span class="lbl">Tarefas</span></button>
-            <button class="subitem" data-v="propostas"><span class="ic">📄</span><span class="lbl">Propostas</span></button>
+            <!-- 21/12/2026 -- Léo: Propostas virou grupo; submenu "Analisador de demanda" (formulários públicos por serviço -> SIGE -> proposta). -->
+            <div class="navgroup" id="navgroup-propostas">
+              <button class="subitem" data-v="propostas"><span class="ic">📄</span><span class="lbl">Propostas</span><span class="caret">▸</span></button>
+              <div class="subnav" id="subnav-propostas">
+                <button class="subitem" data-v="demanda"><span class="ic">🧭</span><span class="lbl">Analisador de demanda</span></button>
+              </div>
+            </div>
             <div class="navgroup" id="navgroup-cadastro">
               <button class="subitem" data-v="cadastro"><span class="ic">➕</span><span class="lbl">Cadastro</span><span class="caret">▸</span></button>
               <div class="subnav" id="subnav-cadastro">
@@ -933,6 +939,13 @@ td .up{color:var(--ok);font-weight:700}
          carregado sob demanda na 1a abertura. propostas.html segue existindo como página avulsa. -->
     <div class="wrap" style="max-width:none">
       <div id="prop-host"></div>
+    </div>
+  </section>
+
+  <section class="view" id="view-demanda" hidden>
+    <!-- 21/12/2026 -- Léo: Analisador de demanda (demanda-module.js, carregado sob demanda; dados na lista Demandas_Comercial via /api/demandas). -->
+    <div class="wrap" style="max-width:none">
+      <div id="demanda-host"></div>
     </div>
   </section>
 
@@ -2395,8 +2408,8 @@ async function testWh(){setTeamsWebhook(q('cfg-url').value.trim());if(!window.ge
 /* ---- navegacao + binds ---- */
 /* 08/09/2026 — Marketing e o resto de Operações saíram do Cockpit (fora do escopo de Novas
    Receitas — ver motor-novas-receitas.md). Só Implantação de Serviços ficou, como acesso rápido. */
-const NOVAS_VIEWS=['propostas','campanhas','okr'];
-const NOVOS_TITULOS={'propostas':'Propostas','campanhas':'Campanhas','okr':'OKR'};
+const NOVAS_VIEWS=['propostas','demanda','campanhas','okr'];
+const NOVOS_TITULOS={'propostas':'Propostas','demanda':'Analisador de demanda','campanhas':'Campanhas','okr':'OKR'};
 function toggleTopGroup(id){
   ['receitas','ajuda'].forEach(g=>{
     const el=q('navgroup-'+g); if(!el) return;
@@ -2425,6 +2438,14 @@ function mountCampanhas(){
   sc.onerror=function(){ h.textContent='Não foi possível carregar o módulo Campanhas.'; };
   document.head.appendChild(sc);
 }
+function mountDemanda(){
+  var h=q('demanda-host'); if(!h) return;
+  function go(){ if(h.dataset.m){ window.DemandaModule.refresh(); } else { h.dataset.m='1'; window.DemandaModule.mount(h); } }
+  if(window.DemandaModule) return go();
+  var sc=document.createElement('script'); sc.src='demanda-module.js'; sc.onload=go;
+  sc.onerror=function(){ h.textContent='Não foi possível carregar o Analisador de demanda.'; };
+  document.head.appendChild(sc);
+}
 function mountOkr(){
   var h=q('okr-host'); if(!h) return;
   function go(){ if(h.dataset.m){ window.OkrModule.refresh(); } else { h.dataset.m='1'; window.OkrModule.mount(h); } }
@@ -2440,6 +2461,7 @@ function bindNav(){
     ['painel','crm','tarefas','cadastro',...NOVAS_VIEWS].forEach(x=>{const s=q('view-'+x);if(s)s.hidden=(x!==v);});
     if(v==='campanhas'){ mountCampanhas(); }
     if(v==='okr'){ mountOkr(); }
+    if(v==='demanda'){ mountDemanda(); }
     if(v==='propostas'){ mountPropostas(); setTimeout(function(){ if(window.PropostasModule) window.PropostasModule.refit(); },60); }
     q('vtitle').textContent={painel:'Painel KPI',crm:'CRM · Kanban',tarefas:'Tarefas',cadastro:'Cadastro',...NOVOS_TITULOS}[v];
     const semFiltro=(v==='cadastro'||(NOVAS_VIEWS.includes(v)&&v!=='campanhas'));
@@ -2455,6 +2477,7 @@ function bindNav(){
        reduzido na mesma medida). Continua aparecendo normalmente nas outras views. */
     var apptop=q('apptop'); if(apptop) apptop.style.display=(v==='painel'||v==='crm')?'none':'';
     var grp=q('navgroup-cadastro'); if(grp)grp.classList.toggle('open', v==='cadastro');
+    var grpP=q('navgroup-propostas'); if(grpP)grpP.classList.toggle('open', v==='propostas'||v==='demanda');
     renderActive();
     updatePainelHeaderCompact();
   });
