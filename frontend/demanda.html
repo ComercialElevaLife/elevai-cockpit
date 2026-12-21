@@ -91,6 +91,7 @@ button{font:inherit;font-weight:700;border:0;border-radius:12px;min-height:46px;
 .svcs-ck .opt input:checked+span::before{content:"✓ "}
 .blk .esp{margin-top:8px}
 .inv{background:var(--pale);border-radius:12px;padding:12px 14px;margin-top:12px}
+.final .ini{border:0;padding:0 0 6px}.final .ini>span{color:#fff}
 .invt{margin:0 0 2px;font-weight:800;color:var(--deep);font-size:15px}
 .inv .budget{margin-top:8px}.inv .opt span{background:#fff}
 @media(max-width:640px){.fmt{grid-template-columns:minmax(0,1fr)}.ut{grid-template-columns:minmax(0,1fr) 80px 100px}.row,.pq{grid-template-columns:minmax(0,1fr)}.budget{grid-template-columns:repeat(2,minmax(0,1fr))}.lvls{grid-template-columns:minmax(0,1fr)}.scale-head{display:none}.q{grid-template-columns:repeat(5,minmax(0,1fr))}.q p{grid-column:1/-1;margin-bottom:4px}}
@@ -138,6 +139,7 @@ button{font:inherit;font-weight:700;border:0;border-radius:12px;min-height:46px;
 
   <section class="final" id="fimBox" hidden>
    <h2><b id="nFim">3</b>Para fechar</h2>
+   <div class="pq ini"><span>Pretensão de início:</span><div class="chips" id="inicio" role="radiogroup" aria-label="Pretensão de início"></div></div>
    <label for="obs">Há algo que já imaginam para o projeto? <span class="note" id="obsHint">(opcional · ex.: presença do profissional, frequência, prioridades)</span></label>
    <textarea id="obs" name="obs" rows="2" maxlength="1500"></textarea>
    <button type="submit" class="go" id="go">Enviar respostas</button>
@@ -182,6 +184,7 @@ if(P.get('cli'))$('empresa').value=P.get('cli').slice(0,160);
 $('svcs').innerHTML=Object.keys(S).map(function(k){return '<label class="opt"><input type="checkbox" id="sv-'+k+'" value="'+k+'"'+(pre.indexOf(k)>=0?' checked':'')+'><span>'+esc(S[k].nome)+'</span></label>';}).join('');
 $('fmts').innerHTML=Object.keys(D.FORMATOS).map(function(k){var f=D.FORMATOS[k];return '<label class="opt card"><input type="radio" name="fmt" id="fmt-'+k+'" value="'+k+'"><span><strong>'+esc(f[0])+'</strong>'+esc(f[1])+'</span></label>';}).join('');
 if(D.FORMATOS[P.get('fmt')])$('fmt-'+P.get('fmt')).checked=true;
+$('inicio').innerHTML=D.INICIO.map(function(x){return radio('p-inicio',x);}).join('');
 $('lvls').innerHTML=D.NIVEIS.map(function(n,i){return '<div><b>'+(i+1)+'</b><strong>'+esc(n[0])+'</strong>'+esc(n[1])+'</div>';}).join('');
 
 /* guarda o que já foi marcado/digitado para não perder ao redesenhar */
@@ -213,7 +216,7 @@ function montar(){
       var usaT=ks.some(function(k){return S[k].unid.some(function(p){return p[0]==='turnos';});});
       if(usaT)h+=CH('p-turnos','Turnos de trabalho',['1','2','3']);
     }
-    $('sz').innerHTML=h+CH('p-inicio','Quando pretendem começar',D.INICIO);
+    $('sz').innerHTML=h;
   }
   /* abre por etapas: formato → serviços → porte, maturidade, blocos e envio */
   var pronto=!!f&&ks.length>0;
@@ -226,7 +229,7 @@ function montar(){
       svc.temas.map(function(t,j){return '<div class="q" role="radiogroup" aria-label="'+esc(t)+'"><p>'+esc(t)+'</p>'+[1,2,3,4,5].map(function(v){return '<label class="lk"><input type="radio" id="'+k+'-t'+j+'-'+v+'" name="'+k+'-t'+j+'" value="'+v+'" aria-label="'+v+' · '+esc(D.NIVEIS[v-1][0])+'"><span>'+v+'</span></label>';}).join('')+'</div>';}).join('')+
       (esp.length?'<div class="esp">'+esp.map(function(p){return CH('p-'+k+'-'+p[0],p[1],p[2]);}).join('')+'</div>':'')+
       '<div class="inv"><p class="invt">Qual o investimento desejado para '+esc(svc.nome)+'?</p><p class="sub">O budget que a empresa gostaria de destinar a essa frente. Uma faixa já basta.</p>'+
-      '<div class="chips">'+D.TIPO.map(function(x){return radio(k+'-btipo',x);}).join('')+'</div>'+
+      '<div class="fmt" role="radiogroup" aria-label="Tipo de investimento">'+D.TIPO.map(function(x){return '<label class="opt card"><input type="radio" id="'+k+'-btipo-'+slug(x)+'" name="'+k+'-btipo" value="'+esc(x)+'"><span><strong>'+esc(x)+'</strong>'+esc(D.TIPO_DESC[x]||'')+'</span></label>';}).join('')+'</div>'+
       '<div class="budget">'+svc.budget.map(function(x){return radio(k+'-bud',x);}).join('')+'</div></div></section>';
   }).join('');
   $('nFim').textContent=ks.length+3;

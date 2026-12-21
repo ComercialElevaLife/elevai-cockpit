@@ -22,6 +22,8 @@ var NIVEIS=[
 var TURNOS=['1','2','3'];
 var INICIO=['Em até 30 dias','1 a 3 meses','3 a 6 meses','Sem data'];
 var TIPO=['Valor mensal','Valor total do projeto'];
+/* 21/12/2026 -- Rafa: tipo do investimento em cartões, como o formato; descrição de cada um. */
+var TIPO_DESC={'Valor mensal':'Contrato recorrente, valor por mês','Valor total do projeto':'Escopo fechado, valor do projeto inteiro'};
 var FORMATOS={corp:['Corporativo','Várias unidades, visão do grupo como um todo'],unid:['Unidade','Uma planta, escritório ou site específico']};
 /* Grade numérica do formato corporativo: [chave nº unidades, chave colaboradores, rótulo] */
 var GRADE=[['unFab','colFab','Unidades fabris'],['unEsc','colEsc','Escritórios'],['unOut','colOut','Outras (CDs, lojas, laboratórios)']];
@@ -42,7 +44,7 @@ var S={
     corp:[],
     unid:[['postos','Postos ou funções diferentes',['Até 20','21 a 50','51 a 100','Mais de 100']],['turnos','Turnos de trabalho',TURNOS]],
     aberta:'presença do ergonomista, frequência, prioridades',
-    budget:['Até R$ 5 mil','R$ 5 a 10 mil','R$ 10 a 20 mil','R$ 20 a 40 mil','Acima de R$ 40 mil','Ainda não definido']
+    budget:['Até R$ 10 mil','R$ 10 a 20 mil','R$ 20 a 40 mil','Acima de R$ 40 mil','Ainda não definido']
   },
   gl:{
     nome:'Ginástica Laboral e Pausa Ativa', prop:'s-gl', prof:'profissional de educação física',
@@ -74,7 +76,7 @@ var S={
     corp:[],
     unid:[['turnos','Turnos de trabalho',TURNOS],['espaco','Espaço para atendimento',['Já temos','Precisa adaptar','Não temos']]],
     aberta:'presença do fisioterapeuta, dias e horários, prioridades',
-    budget:['Até R$ 5 mil','R$ 5 a 10 mil','R$ 10 a 20 mil','R$ 20 a 40 mil','Acima de R$ 40 mil','Ainda não definido']
+    budget:['Até R$ 10 mil','R$ 10 a 20 mil','R$ 20 a 40 mil','Acima de R$ 40 mil','Ainda não definido']
   },
   enf:{
     nome:'Enfermagem e Medicina do Trabalho', prop:'s-enf', propMed:'s-med', prof:'profissional de saúde',
@@ -120,7 +122,7 @@ function campos(k,fmt){
     L.push(['local','Unidade e cidade'],['tipo','Tipo de unidade'],['colab','Colaboradores na unidade'],['colOper','Colaboradores em área operacional']);
     svc.unid.forEach(function(p){L.push([p[0],p[1]]);});
   }
-  L.push(['inicio','Quando pretendem começar']);
+  L.push(['inicio','Pretensão de início']);
   return L;
 }
 /* Compatível com o banner/visualização antigos: porte = todos os rótulos possíveis. */
@@ -160,5 +162,5 @@ function resumo(k,d){
   return L.join('\n');
 }
 
-window.DEMANDA={SERVICOS:S,NIVEIS:NIVEIS,TIPO:TIPO,FORMATOS:FORMATOS,GRADE:GRADE,TIPO_UNID:TIPO_UNID,INICIO:INICIO,campos:campos,media:media,nivel:nivel,equipe:equipe,leitura:leitura,resumo:resumo};
+window.DEMANDA={SERVICOS:S,NIVEIS:NIVEIS,TIPO:TIPO,TIPO_DESC:TIPO_DESC,FORMATOS:FORMATOS,GRADE:GRADE,TIPO_UNID:TIPO_UNID,INICIO:INICIO,campos:campos,media:media,nivel:nivel,equipe:equipe,leitura:leitura,resumo:resumo};
 })();
