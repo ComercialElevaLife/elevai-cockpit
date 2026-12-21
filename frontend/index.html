@@ -1167,6 +1167,7 @@ async function postCard(title,facts,body){
 /* ---- carga de dados (fonte unica) ---- */
 async function loadStore(){
   let ok=false;
+  try{ if(!sessionStorage.getItem('baseExp')){ sessionStorage.setItem('baseExp','1'); setTimeout(function(){ fetch('/api/base-export',{method:'POST'}).catch(function(){}); },15000); } }catch(e){} /* 21/12/2026 — cópia automática do CRM numa pasta do SharePoint (ver api/base-export); 1x por sessão, 15 s depois de abrir, o servidor só regrava se tiver mais de 6 h */
   try{
     const _rx=[fetch('/api/contratos'),fetch('/api/empresas'),fetch('/api/contatos')].map(function(p){return p.catch(function(){return null;});}); /* 17/11/2026 — pede as 6 listas ao mesmo tempo (antes eram em fila: 5 a 6 s) */
     const rs=await Promise.all([fetch('/api/leads'),fetch('/api/vendas'),fetch('/api/eventos')]);
