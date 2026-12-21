@@ -96,10 +96,9 @@ button{font:inherit;font-weight:700;border:0;border-radius:12px;min-height:46px;
   <section>
    <h2><b>1</b>Sobre a empresa</h2>
    <div class="row">
-    <div><label for="empresa">Empresa *</label><input id="empresa" name="empresa" autocomplete="organization" required maxlength="160"></div>
-    <div><label for="unidade">Unidade e cidade</label><input id="unidade" name="unidade" maxlength="160"></div>
-    <div><label for="nome">Nome e cargo *</label><input id="nome" name="nome" autocomplete="name" required maxlength="160"></div>
-    <div><label for="email">E-mail e telefone *</label><input id="email" name="email" autocomplete="email" required maxlength="200"></div>
+    <div style="grid-column:1/-1"><label for="empresa">Empresa *</label><input id="empresa" name="empresa" autocomplete="organization" required maxlength="160"></div>
+    <div><label for="nome">Nome *</label><input id="nome" name="nome" autocomplete="name" required maxlength="160"></div>
+    <div><label for="cargo">Cargo</label><input id="cargo" name="cargo" autocomplete="organization-title" maxlength="120"></div>
    </div>
   </section>
 
@@ -172,12 +171,12 @@ $('f').hidden=false;
 var val=function(n){var e=document.querySelector('input[name="'+n+'"]:checked');return e?e.value:'';};
 function dados(){
   var porte={};svc.porte.forEach(function(p){porte[p[0]]=val('p-'+p[0]);});
-  return {empresa:$('empresa').value.trim(),unidade:$('unidade').value.trim(),nome:$('nome').value.trim(),email:$('email').value.trim(),
+  return {empresa:$('empresa').value.trim(),nome:$('nome').value.trim(),cargo:$('cargo').value.trim(),
     notas:svc.temas.map(function(_,i){return +val('t'+i)||0;}),porte:porte,investimento:val('bud'),investimentoTipo:val('btipo'),obs:$('obs').value.trim()};
 }
 async function enviar(){
   var d=dados(),l=D.leitura(K,d.notas,d.porte);
-  var body={website:$('website').value,servico:K,servicoNome:svc.nome,empresa:d.empresa,unidade:d.unidade,nome:d.nome,email:d.email,
+  var body={website:$('website').value,servico:K,servicoNome:svc.nome,empresa:d.empresa,nome:d.nome,cargo:d.cargo,
     cons:(P.get('cons')||'').slice(0,120),ref:(P.get('ref')||'').slice(0,60),
     maturidade:l.maturidade,nivelDemanda:l.nivel,equipe:l.equipe,investimento:d.investimento,investimentoTipo:d.investimentoTipo,obs:d.obs,
     respostas:{temas:svc.temas,notas:d.notas,porte:d.porte},resumo:D.resumo(K,d)};
@@ -193,8 +192,8 @@ async function enviar(){
 }
 $('f').addEventListener('submit',function(e){
   e.preventDefault();
-  var miss=['empresa','nome','email'].filter(function(i){return !$(i).value.trim();})[0];
-  if(miss){$('msg').textContent='Preencha empresa, nome e e-mail no início do formulário.';$(miss).focus();return;}
+  var miss=['empresa','nome'].filter(function(i){return !$(i).value.trim();})[0];
+  if(miss){$('msg').textContent='Preencha empresa e nome no início do formulário.';$(miss).focus();return;}
   var faltam=svc.temas.filter(function(_,i){return !val('t'+i);}).length;
   if(faltam){$('msg').textContent='Marque o nível de maturidade de todos os temas ('+faltam+' sem resposta).';return;}
   if(!val('bud')){$('msg').textContent='Escolha uma faixa de investimento (pode ser "Ainda não definido").';return;}

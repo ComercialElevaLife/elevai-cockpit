@@ -16,8 +16,9 @@ module.exports = async function (context, req) {
     if (b.website) { context.res = json(200, { ok: true }); return; } // honeypot anti-bot
     const servico = txt(b.servico, 10);
     if (!SERVICOS.includes(servico)) { context.res = json(400, { ok: false, error: 'serviço inválido' }); return; }
-    const empresa = txt(b.empresa, 160), nome = txt(b.nome, 160), email = txt(b.email, 200);
-    if (!empresa || !nome || !email) { context.res = json(400, { ok: false, error: 'Informe empresa, nome e e-mail.' }); return; }
+    // 21/12/2026 -- Léo: cabeçalho só com empresa, nome e cargo (o contato já é conhecido: o link vai por e-mail/WhatsApp).
+    const empresa = txt(b.empresa, 160), nome = txt(b.nome, 160);
+    if (!empresa || !nome) { context.res = json(400, { ok: false, error: 'Informe empresa e nome.' }); return; }
     const respostasJson = JSON.stringify(b.respostas || {});
     if (respostasJson.length > 20000) { context.res = json(413, { ok: false, error: 'respostas grandes demais' }); return; }
     const m = Number(b.maturidade);
@@ -25,7 +26,7 @@ module.exports = async function (context, req) {
     const rec = {
       dt: now.toISOString().slice(0, 10), criadoEm: now.toISOString(),
       servico, servicoNome: txt(b.servicoNome, 80),
-      empresa, unidade: txt(b.unidade, 160), nome, email,
+      empresa, nome, cargo: txt(b.cargo, 120),
       cons: txt(b.cons, 120), ref: txt(b.ref, 60),
       maturidade: (m >= 1 && m <= 5) ? Math.round(m * 10) / 10 : null,
       nivelDemanda: txt(b.nivelDemanda, 20), equipe: txt(b.equipe, 200),

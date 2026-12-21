@@ -172,7 +172,7 @@ function leitura(k,notas,porte){
 function resumo(k,d){
   var svc=S[k],L=[],l=leitura(k,d.notas,d.porte);
   L.push('ANÁLISE DE DEMANDA · '+svc.nome.toUpperCase()+' · ELEVALIFE','');
-  L.push('Empresa: '+(d.empresa||'—'),'Unidade: '+(d.unidade||'—'),'Contato: '+(d.nome||'—'),'E-mail/telefone: '+(d.email||'—'),'');
+  L.push('Empresa: '+(d.empresa||'—'),'Nome: '+(d.nome||'—'),'Cargo: '+(d.cargo||'—'),'');
   L.push('MATURIDADE (1 = inexistente · 5 = consolidado)');
   svc.temas.forEach(function(t,i){L.push('['+((d.notas||[])[i]||'-')+'] '+t);});L.push('');
   L.push('PORTE E FORMATO');svc.porte.forEach(function(p){L.push(p[1]+': '+((d.porte||{})[p[0]]||'—'));});L.push('');

@@ -70,13 +70,13 @@ function tabela(){
     if(r.lixeiraEm)return false;
     if(F.svc&&r.servico!==F.svc)return false;
     if(F.st&&(r.status||'NOVA')!==F.st)return false;
-    if(q){var t=((r.empresa||'')+' '+(r.nome||'')+' '+(r.unidade||'')).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');if(t.indexOf(q)<0)return false;}
+    if(q){var t=((r.empresa||'')+' '+(r.nome||'')+' '+(r.cargo||'')).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');if(t.indexOf(q)<0)return false;}
     return true;
   }).sort(function(a,b){return String(b.criadoEm||b.dt||'').localeCompare(String(a.criadoEm||a.dt||''));});
   if(!L.length){el.innerHTML='<div class="dm-empty">'+(ITEMS.length?'Nenhuma resposta com estes filtros.':'Nenhuma resposta ainda. Copie um link acima e envie ao cliente.')+'</div>';return;}
   el.innerHTML='<table><thead><tr><th>Data</th><th>Empresa / contato</th><th>Serviço</th><th>Demanda</th><th>Equipe sugerida</th><th>Investimento</th><th>Status</th><th></th></tr></thead><tbody>'+
    L.map(function(r){var id=String(r.__id),st=r.status||'NOVA';
-    return '<tr><td>'+esc(dBR(r.dt))+'</td><td><b>'+esc(r.empresa)+'</b>'+(r.unidade?'<br><small>'+esc(r.unidade)+'</small>':'')+'<br><small>'+esc(r.nome)+' · '+esc(r.email)+'</small></td>'+
+    return '<tr><td>'+esc(dBR(r.dt))+'</td><td><b>'+esc(r.empresa)+'</b>'+'<br><small>'+esc(r.nome)+(r.cargo?' · '+esc(r.cargo):'')+(r.email?' · '+esc(r.email):'')+'</small></td>'+
      '<td>'+esc(r.servicoNome||r.servico)+'</td>'+
      '<td><span class="dm-pill n-'+esc(r.nivelDemanda)+'">'+esc(r.nivelDemanda||'—')+'</span>'+(r.maturidade?'<br><small>maturidade '+esc(String(r.maturidade).replace('.',','))+'</small>':'')+'</td>'+
      '<td>'+esc(r.equipe||'—')+'</td><td>'+esc(r.investimento||'—')+(r.investimentoTipo?'<br><small>'+esc(r.investimentoTipo)+'</small>':'')+'</td>'+

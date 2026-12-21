@@ -342,8 +342,9 @@ const LISTS = {
       { name: 'servicoNome', type: 'text' },
       { name: 'empresa', type: 'text' },
       { name: 'unidade', type: 'text' },
-      { name: 'nome', type: 'text' },            // nome e cargo
-      { name: 'email', type: 'text' },           // e-mail e telefone
+      { name: 'nome', type: 'text' },
+      { name: 'cargo', type: 'text' },
+      { name: 'email', type: 'text' },           // legado (1a versão do formulário pedia e-mail/telefone)
       { name: 'cons', type: 'text' },            // consultor que gerou o link (e-mail)
       { name: 'ref', type: 'text' },             // id da oportunidade no Kanban (se o link veio de um card)
       { name: 'maturidade', type: 'number' },    // média 1..5
