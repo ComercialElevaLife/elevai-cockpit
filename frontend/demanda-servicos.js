@@ -36,7 +36,9 @@ var S={
     nome:'Gestão de Ergonomia', prop:'s-ergo', prof:'ergonomista',
     intro:'Com suas respostas desenhamos a proposta certa: escopo, equipe e formato.',
     temas:[
-      'Controle das queixas osteomusculares',
+      /* 21/12/2026 -- Rafa: dois pilares que faltavam (restritos e gestão de casos). Volume de demandas por tema fica para depois. */
+      'Gestão de restritos e controle das queixas osteomusculares',
+      'Gestão de casos: intervenção preventiva e sintomática (queixas osteomusculares e demandas jurídicas)',
       'Gestão de afastamentos e retorno ao trabalho',
       'Gestão dos riscos ergonômicos (diagnóstico e adequação dos postos)',
       'Gestão dos riscos psicossociais da NR-1 (diagnóstico e ações)',
