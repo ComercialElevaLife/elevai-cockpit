@@ -7,7 +7,8 @@
 <meta name="robots" content="noindex">
 <title>ElevaLife · Análise de demanda</title>
 <!-- 21/12/2026 -- Léo: Analisador de demanda. Página PÚBLICA (sem login), como a lp.html.
-     Um formulário por serviço: /demanda?s=ergo | gl | fisio | enf | masso
+     Link único: /demanda (o cliente marca um ou mais serviços). /demanda?s=ergo ou ?s=ergo,gl já deixa serviços marcados.
+     Grava UMA resposta por serviço
      Parâmetros opcionais gerados pelo Cockpit: cli (empresa pré-preenchida), cons (consultor), ref (id da oportunidade), fmt (corp|unid, pré-seleciona o formato).
      Grava só via POST /api/demanda-publico (só cria, nunca lê). Perguntas em demanda-servicos.js. -->
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -86,6 +87,12 @@ button{font:inherit;font-weight:700;border:0;border-radius:12px;min-height:46px;
 .fbt{margin:0 0 4px;font-weight:600;color:var(--mid)}
 .note{font-weight:400;color:var(--mut)}
 [hidden]{display:none!important}
+.svcs-ck .opt span{min-height:44px;padding:8px 16px}
+.svcs-ck .opt input:checked+span::before{content:"✓ "}
+.blk .esp{margin-top:8px}
+.inv{background:var(--pale);border-radius:12px;padding:12px 14px;margin-top:12px}
+.invt{margin:0 0 2px;font-weight:800;color:var(--deep);font-size:15px}
+.inv .budget{margin-top:8px}.inv .opt span{background:#fff}
 @media(max-width:640px){.fmt{grid-template-columns:minmax(0,1fr)}.ut{grid-template-columns:minmax(0,1fr) 80px 100px}.row,.pq{grid-template-columns:minmax(0,1fr)}.budget{grid-template-columns:repeat(2,minmax(0,1fr))}.lvls{grid-template-columns:minmax(0,1fr)}.scale-head{display:none}.q{grid-template-columns:repeat(5,minmax(0,1fr))}.q p{grid-column:1/-1;margin-bottom:4px}}
 @media print{body{-webkit-print-color-adjust:exact;print-color-adjust:exact}.go,#msg,#done,.foot{display:none!important}section{break-inside:avoid}}
 </style>
@@ -98,15 +105,13 @@ button{font:inherit;font-weight:700;border:0;border-radius:12px;min-height:46px;
 </div></header>
 
 <main class="band"><div class="wrap">
- <div id="escolha" hidden>
-  <section><h2>Qual serviço vamos analisar?</h2><p class="sub">Escolha o formulário.</p><div class="svcs" id="svcs"></div></section>
- </div>
-
- <form id="f" novalidate hidden>
+ <form id="f" novalidate>
   <div class="hp" aria-hidden="true"><label>Website<input id="website" name="website" tabindex="-1" autocomplete="off"></label></div>
   <section>
    <h2><b>1</b>Sobre a empresa</h2>
-   <p class="sub">Este levantamento é para:</p>
+   <p class="sub">Quais serviços vamos analisar? <span class="note">Pode marcar mais de um.</span></p>
+   <div class="chips svcs-ck" id="svcs" role="group" aria-label="Serviços"></div>
+   <p class="sub" style="margin-top:14px">Este levantamento é para:</p>
    <div class="fmt" id="fmts" role="radiogroup" aria-label="Formato do levantamento"></div>
    <div class="row">
     <div style="grid-column:1/-1"><label for="empresa">Empresa *</label><input id="empresa" name="empresa" autocomplete="organization" required maxlength="160"></div>
@@ -116,27 +121,23 @@ button{font:inherit;font-weight:700;border:0;border-radius:12px;min-height:46px;
   </section>
 
   <section>
-   <h2><b>2</b>Nível de maturidade</h2>
+   <h2><b>2</b>Porte</h2>
+   <p class="sub" id="szVazio">Escolha acima se o levantamento é corporativo ou de uma unidade.</p>
+   <div id="sz"></div>
+  </section>
+
+  <section id="lvlsBox">
+   <h2>Como responder a maturidade</h2>
    <p class="sub">Para cada tema, marque o nível que melhor descreve a empresa hoje. <strong>1 = ponto mais frágil, precisa de mais apoio · 5 = totalmente estruturado.</strong></p>
    <div class="lvls" id="lvls" aria-hidden="true"></div>
-   <div class="scale-head"><span>Tema</span><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span></div>
-   <div id="qs"></div>
   </section>
 
-  <section>
-   <h2><b>3</b>Porte</h2>
-   <p class="sub" id="szVazio">Escolha no início se o levantamento é corporativo ou de uma unidade.</p>
-   <div id="sz"></div>
-   <label for="obs">Há algo que já imaginam para o projeto? <span class="note" id="obsHint">(opcional)</span></label>
-   <textarea id="obs" name="obs" rows="2" maxlength="1500"></textarea>
-  </section>
+  <div id="blocos"></div>
 
   <section class="final">
-   <h2><b>4</b><span id="budTit">Qual o investimento desejado para essa frente?</span></h2>
-   <p class="sub" id="budSub">O budget que a empresa gostaria de destinar. Uma faixa já basta para desenharmos a proposta dentro da realidade de vocês.</p>
-   <div class="chips" id="btipo"></div>
-   <label>Faixa de investimento desejado</label>
-   <div class="budget" id="bud"></div>
+   <h2><b id="nFim">3</b>Para fechar</h2>
+   <label for="obs">Há algo que já imaginam para o projeto? <span class="note" id="obsHint">(opcional · ex.: presença do profissional, frequência, prioridades)</span></label>
+   <textarea id="obs" name="obs" rows="2" maxlength="1500"></textarea>
    <button type="submit" class="go" id="go">Enviar respostas</button>
    <div id="msg" role="status"></div>
   </section>
@@ -159,90 +160,125 @@ button{font:inherit;font-weight:700;border:0;border-radius:12px;min-height:46px;
 
 <script src="/demanda-servicos.js"></script>
 <script>
+/* 21/12/2026 -- Léo: link único. O cliente marca um ou mais serviços; empresa, formato e porte são respondidos uma vez,
+   e cada serviço tem seu bloco (maturidade, perguntas próprias e investimento desejado).
+   No envio é gravada UMA resposta POR SERVIÇO no SIGE (mesmo grupo), para cada uma ir à proposta certa. */
 (function(){
-var D=window.DEMANDA,$=function(i){return document.getElementById(i);};
+var D=window.DEMANDA,S=D.SERVICOS,$=function(i){return document.getElementById(i);};
 var esc=function(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});};
 var slug=function(s){return String(s).normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/gi,'-').toLowerCase().replace(/^-|-$/g,'');};
-var P=new URLSearchParams(location.search),K=P.get('s'),svc=D.SERVICOS[K];
-if(!svc){
-  $('escolha').hidden=false;
-  $('svcs').innerHTML=Object.keys(D.SERVICOS).map(function(k){return '<a href="?s='+k+(P.get('cli')?'&cli='+encodeURIComponent(P.get('cli')):'')+'">'+esc(D.SERVICOS[k].nome)+'</a>';}).join('');
-  return;
-}
-document.title='ElevaLife · '+svc.nome+' · Análise de demanda';
-$('titulo').textContent=svc.nome+' · Análise de demanda';
-$('intro').textContent='Leva cerca de 5 minutos. '+svc.intro;
-$('budSub').textContent='O budget que a empresa gostaria de destinar a '+svc.nome+'. Uma faixa já basta para desenharmos a proposta dentro da realidade de vocês.';
-$('obsHint').textContent='(opcional · ex.: '+svc.aberta+')';
-if(P.get('cli'))$('empresa').value=P.get('cli').slice(0,160);
-var radio=function(n,x){return '<label class="opt"><input type="radio" id="'+n+'-'+slug(x)+'" name="'+n+'" value="'+esc(x)+'"><span>'+esc(x)+'</span></label>';};
-$('lvls').innerHTML=D.NIVEIS.map(function(n,i){return '<div><b>'+(i+1)+'</b><strong>'+esc(n[0])+'</strong>'+esc(n[1])+'</div>';}).join('');
-$('qs').innerHTML=svc.temas.map(function(t,i){return '<div class="q" role="radiogroup" aria-label="'+esc(t)+'"><p>'+esc(t)+'</p>'+[1,2,3,4,5].map(function(n){return '<label class="lk"><input type="radio" id="t'+i+'-'+n+'" name="t'+i+'" value="'+n+'" aria-label="'+n+' · '+esc(D.NIVEIS[n-1][0])+'"><span>'+n+'</span></label>';}).join('')+'</div>';}).join('');
-$('fmts').innerHTML=Object.keys(D.FORMATOS).map(function(k){var f=D.FORMATOS[k];return '<label class="opt card"><input type="radio" name="fmt" id="fmt-'+k+'" value="'+k+'"><span><strong>'+esc(f[0])+'</strong>'+esc(f[1])+'</span></label>';}).join('');
-var NUM=function(id,lab){return '<input type="number" min="0" max="9999999" inputmode="numeric" id="n-'+id+'" aria-label="'+esc(lab)+'">';};
-var CH=function(p){return '<div class="pq"><span>'+esc(p[1])+'</span><div class="chips" role="radiogroup" aria-label="'+esc(p[1])+'">'+p[2].map(function(x){return radio('p-'+p[0],x);}).join('')+'</div></div>';};
-var INI=['inicio','Quando pretendem começar',D.INICIO];
-function montarPorte(){
-  var f=val('fmt');$('szVazio').hidden=!!f;
-  if(!f){$('sz').innerHTML='';return;}
-  var h='<p class="sub fbt">'+(f==='corp'?'Formato corporativo':'Formato unidade')+' · números aproximados bastam</p>';
-  if(f==='corp'){
-    h+='<div class="ut" role="group" aria-label="Unidades e colaboradores"><span class="h">Tipo de unidade</span><span class="h">Nº de unidades</span><span class="h">Colaboradores (total)</span>'+
-      D.GRADE.map(function(g){return '<span>'+esc(g[2])+'</span>'+NUM(g[0],g[2]+': quantidade')+NUM(g[1],g[2]+': colaboradores');}).join('')+'</div>'+
-      '<div class="pq"><label for="n-colOper">Colaboradores em área operacional (aprox.) *</label>'+NUM('colOper','Colaboradores em área operacional')+'</div>'+
-      svc.corp.map(CH).join('');
-  }else{
-    h+='<div class="pq"><label for="n-local">Unidade e cidade</label><input id="n-local" maxlength="120"></div>'+
-      CH(['tipo','Tipo de unidade',D.TIPO_UNID])+
-      '<div class="pq"><label for="n-colab">Colaboradores na unidade (aprox.) *</label>'+NUM('colab','Colaboradores na unidade')+'</div>'+
-      '<div class="pq"><label for="n-colOper">Colaboradores em área operacional (aprox.) *</label>'+NUM('colOper','Colaboradores em área operacional')+'</div>'+
-      svc.unid.map(CH).join('');
-  }
-  $('sz').innerHTML=h+CH(INI);
-}
-document.querySelectorAll('input[name="fmt"]').forEach(function(e){e.addEventListener('change',montarPorte);});
-if(D.FORMATOS[P.get('fmt')]){$('fmt-'+P.get('fmt')).checked=true;}
-$('btipo').innerHTML=D.TIPO.map(function(x){return radio('btipo',x);}).join('');
-$('bud').innerHTML=svc.budget.map(function(x){return radio('bud',x);}).join('');
-$('f').hidden=false;
-
+var P=new URLSearchParams(location.search);
+var pre=(P.get('s')||'').split(/[,\s]+/).filter(function(k){return S[k];});
 var val=function(n){var e=document.querySelector('input[name="'+n+'"]:checked');return e?e.value:'';};
-montarPorte();
-function dados(){
-  var f=val('fmt'),porte={};
-  D.campos(K,f).forEach(function(c){var k=c[0],el=$('n-'+k);
-    porte[k]=k==='fmt'?(f?D.FORMATOS[f][0]:''):el?el.value.trim().slice(0,120):val('p-'+k);});
-  return {empresa:$('empresa').value.trim(),nome:$('nome').value.trim(),cargo:$('cargo').value.trim(),
-    notas:svc.temas.map(function(_,i){return +val('t'+i)||0;}),porte:porte,investimento:val('bud'),investimentoTipo:val('btipo'),obs:$('obs').value.trim()};
+var sel=function(){return Object.keys(S).filter(function(k){var e=$('sv-'+k);return e&&e.checked;});};
+var radio=function(n,x){return '<label class="opt"><input type="radio" id="'+n+'-'+slug(x)+'" name="'+n+'" value="'+esc(x)+'"><span>'+esc(x)+'</span></label>';};
+var CH=function(name,lab,opts){return '<div class="pq"><span>'+esc(lab)+'</span><div class="chips" role="radiogroup" aria-label="'+esc(lab)+'">'+opts.map(function(x){return radio(name,x);}).join('')+'</div></div>';};
+var NUM=function(id,lab){return '<input type="number" min="0" max="9999999" inputmode="numeric" id="n-'+id+'" aria-label="'+esc(lab)+'">';};
+var COMUM={turnos:1}; /* perguntas que aparecem uma vez só, no Porte, mesmo que vários serviços usem */
+
+if(P.get('cli'))$('empresa').value=P.get('cli').slice(0,160);
+$('svcs').innerHTML=Object.keys(S).map(function(k){return '<label class="opt"><input type="checkbox" id="sv-'+k+'" value="'+k+'"'+(pre.indexOf(k)>=0?' checked':'')+'><span>'+esc(S[k].nome)+'</span></label>';}).join('');
+$('fmts').innerHTML=Object.keys(D.FORMATOS).map(function(k){var f=D.FORMATOS[k];return '<label class="opt card"><input type="radio" name="fmt" id="fmt-'+k+'" value="'+k+'"><span><strong>'+esc(f[0])+'</strong>'+esc(f[1])+'</span></label>';}).join('');
+if(D.FORMATOS[P.get('fmt')])$('fmt-'+P.get('fmt')).checked=true;
+$('lvls').innerHTML=D.NIVEIS.map(function(n,i){return '<div><b>'+(i+1)+'</b><strong>'+esc(n[0])+'</strong>'+esc(n[1])+'</div>';}).join('');
+
+/* guarda o que já foi marcado/digitado para não perder ao redesenhar */
+function snap(){var o={};document.querySelectorAll('#sz input,#blocos input').forEach(function(e){if(e.type==='radio'){if(e.checked)o['r:'+e.name]=e.value;}else o['v:'+e.id]=e.value;});return o;}
+var MEM={}; /* acumula entre redesenhos: trocar formato ou serviço e voltar não apaga o que foi respondido */
+function restore(o){document.querySelectorAll('#sz input,#blocos input').forEach(function(e){if(e.type==='radio'){if(o['r:'+e.name]===e.value)e.checked=true;}else if(o['v:'+e.id]!=null)e.value=o['v:'+e.id];});}
+
+function titulo(){
+  var ks=sel(),t=ks.length===1?S[ks[0]].nome+' · Análise de demanda':'Análise de demanda';
+  $('titulo').textContent=t;document.title='ElevaLife · '+t;
+  $('intro').textContent='Leva cerca de 5 minutos'+(ks.length>1?' por serviço':'')+'. '+(ks.length===1?S[ks[0]].intro:'Marque os serviços de interesse: com as respostas desenhamos a proposta certa para cada um.');
+  $('obsHint').textContent='(opcional · ex.: '+(ks.length===1?S[ks[0]].aberta:'presença do profissional, frequência, prioridades')+')';
 }
+function montar(){
+  var o=Object.assign(MEM,snap()),f=val('fmt'),ks=sel();titulo();
+  $('szVazio').hidden=!!f;
+  if(!f){$('sz').innerHTML='';}
+  else{
+    var h='<p class="sub fbt">'+(f==='corp'?'Formato corporativo':'Formato unidade')+' · números aproximados bastam</p>';
+    if(f==='corp'){
+      h+='<div class="ut" role="group" aria-label="Unidades e colaboradores"><span class="h">Tipo de unidade</span><span class="h">Nº de unidades</span><span class="h">Colaboradores (total)</span>'+
+        D.GRADE.map(function(g){return '<span>'+esc(g[2])+'</span>'+NUM(g[0],g[2]+': quantidade')+NUM(g[1],g[2]+': colaboradores');}).join('')+'</div>'+
+        '<div class="pq"><label for="n-colOper">Colaboradores em área operacional (aprox.) *</label>'+NUM('colOper','Colaboradores em área operacional')+'</div>';
+    }else{
+      h+='<div class="pq"><label for="n-local">Unidade e cidade</label><input id="n-local" maxlength="120"></div>'+
+        CH('p-tipo','Tipo de unidade',D.TIPO_UNID)+
+        '<div class="pq"><label for="n-colab">Colaboradores na unidade (aprox.) *</label>'+NUM('colab','Colaboradores na unidade')+'</div>'+
+        '<div class="pq"><label for="n-colOper">Colaboradores em área operacional (aprox.) *</label>'+NUM('colOper','Colaboradores em área operacional')+'</div>';
+      var usaT=ks.some(function(k){return S[k].unid.some(function(p){return p[0]==='turnos';});});
+      if(usaT)h+=CH('p-turnos','Turnos de trabalho',['1','2','3']);
+    }
+    $('sz').innerHTML=h+CH('p-inicio','Quando pretendem começar',D.INICIO);
+  }
+  $('lvlsBox').hidden=!ks.length;
+  $('blocos').innerHTML=ks.map(function(k,i){
+    var svc=S[k],n=i+3,esp=(f==='corp'?svc.corp:f==='unid'?svc.unid:[]).filter(function(p){return !COMUM[p[0]];});
+    return '<section class="blk"><h2><b>'+n+'</b>'+esc(svc.nome)+'</h2>'+
+      '<p class="sub">Nível de maturidade</p>'+
+      '<div class="scale-head"><span>Tema</span><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span></div>'+
+      svc.temas.map(function(t,j){return '<div class="q" role="radiogroup" aria-label="'+esc(t)+'"><p>'+esc(t)+'</p>'+[1,2,3,4,5].map(function(v){return '<label class="lk"><input type="radio" id="'+k+'-t'+j+'-'+v+'" name="'+k+'-t'+j+'" value="'+v+'" aria-label="'+v+' · '+esc(D.NIVEIS[v-1][0])+'"><span>'+v+'</span></label>';}).join('')+'</div>';}).join('')+
+      (esp.length?'<div class="esp">'+esp.map(function(p){return CH('p-'+k+'-'+p[0],p[1],p[2]);}).join('')+'</div>':'')+
+      '<div class="inv"><p class="invt">Qual o investimento desejado para '+esc(svc.nome)+'?</p><p class="sub">O budget que a empresa gostaria de destinar a essa frente. Uma faixa já basta.</p>'+
+      '<div class="chips">'+D.TIPO.map(function(x){return radio(k+'-btipo',x);}).join('')+'</div>'+
+      '<div class="budget">'+svc.budget.map(function(x){return radio(k+'-bud',x);}).join('')+'</div></div></section>';
+  }).join('');
+  $('nFim').textContent=ks.length+3;
+  restore(o);
+}
+document.querySelectorAll('input[name="fmt"]').forEach(function(e){e.addEventListener('change',montar);});
+document.querySelectorAll('#svcs input').forEach(function(e){e.addEventListener('change',montar);});
+montar();
+
+function dados(k){
+  var f=val('fmt'),porte={};
+  D.campos(k,f).forEach(function(c){var key=c[0],el=$('n-'+key);
+    porte[key]=key==='fmt'?D.FORMATOS[f][0]:el?el.value.trim().slice(0,120):(val('p-'+k+'-'+key)||val('p-'+key));});
+  return {empresa:$('empresa').value.trim(),nome:$('nome').value.trim(),cargo:$('cargo').value.trim(),
+    notas:S[k].temas.map(function(_,j){return +val(k+'-t'+j)||0;}),porte:porte,investimento:val(k+'-bud'),investimentoTipo:val(k+'-btipo'),obs:$('obs').value.trim()};
+}
+var grupo='',enviados={};
 async function enviar(){
-  var d=dados(),l=D.leitura(K,d.notas,d.porte);
-  var body={website:$('website').value,servico:K,servicoNome:svc.nome,empresa:d.empresa,nome:d.nome,cargo:d.cargo,
-    cons:(P.get('cons')||'').slice(0,120),ref:(P.get('ref')||'').slice(0,60),
-    maturidade:l.maturidade,nivelDemanda:l.nivel,equipe:l.equipe,investimento:d.investimento,investimentoTipo:d.investimentoTipo,obs:d.obs,
-    respostas:{formato:val('fmt'),temas:svc.temas,notas:d.notas,porte:d.porte},resumo:D.resumo(K,d)};
+  var ks=sel();if(!grupo)grupo=Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+  var falhou=[],todos=[];
   $('go').disabled=true;$('msg').textContent='Enviando…';
-  try{
-    var r=await fetch('/api/demanda-publico',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
-    var j=await r.json().catch(function(){return {};});
-    if(!r.ok||!j.ok)throw new Error(j.error||('HTTP '+r.status));
-    $('f').hidden=true;$('falha').hidden=true;$('done').hidden=false;scrollTo({top:0,behavior:'smooth'});
-  }catch(e){
-    $('out').value=body.resumo;$('falha').hidden=false;$('msg').textContent='';$('falha').scrollIntoView({behavior:'smooth'});
-  }finally{$('go').disabled=false;}
+  for(var i=0;i<ks.length;i++){
+    var k=ks[i],d=dados(k),l=D.leitura(k,d.notas,d.porte),res=D.resumo(k,d);todos.push(res);
+    if(enviados[k])continue;
+    var body={website:$('website').value,servico:k,servicoNome:S[k].nome,empresa:d.empresa,nome:d.nome,cargo:d.cargo,
+      cons:(P.get('cons')||'').slice(0,120),ref:(P.get('ref')||'').slice(0,60),
+      maturidade:l.maturidade,nivelDemanda:l.nivel,equipe:l.equipe,investimento:d.investimento,investimentoTipo:d.investimentoTipo,obs:d.obs,
+      respostas:{formato:val('fmt'),grupo:grupo,servicos:ks,temas:S[k].temas,notas:d.notas,porte:d.porte},resumo:res};
+    try{
+      var r=await fetch('/api/demanda-publico',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+      var j=await r.json().catch(function(){return {};});
+      if(!r.ok||!j.ok)throw new Error(j.error||('HTTP '+r.status));
+      enviados[k]=true;
+    }catch(e){falhou.push(k);}
+  }
+  $('go').disabled=false;
+  if(!falhou.length){$('f').hidden=true;$('falha').hidden=true;$('done').hidden=false;
+    $('doneTxt').textContent='Obrigado! Recebemos '+(ks.length>1?'as respostas de '+ks.length+' serviços':'suas respostas')+'. Nossa equipe comercial vai analisar e retornar com a proposta.';scrollTo({top:0,behavior:'smooth'});return;}
+  $('out').value=todos.join('\n\n────────\n\n');$('falha').hidden=false;$('msg').textContent='';$('falha').scrollIntoView({behavior:'smooth'});
 }
 $('f').addEventListener('submit',function(e){
-  e.preventDefault();
-  var miss=['empresa','nome'].filter(function(i){return !$(i).value.trim();})[0];
-  if(miss){$('msg').textContent='Preencha empresa e nome no início do formulário.';$(miss).focus();return;}
+  e.preventDefault();var say=function(t){$('msg').textContent=t;};
+  var ks=sel();
+  if(!ks.length){say('Marque pelo menos um serviço no início do formulário.');$('sv-ergo').focus();return;}
   var f=val('fmt');
-  if(!f){$('msg').textContent='Escolha no início se o levantamento é corporativo ou de uma unidade.';$('fmt-corp').focus();return;}
+  if(!f){say('Escolha no início se o levantamento é corporativo ou de uma unidade.');$('fmt-corp').focus();return;}
+  var miss=['empresa','nome'].filter(function(i){return !$(i).value.trim();})[0];
+  if(miss){say('Preencha empresa e nome no início do formulário.');$(miss).focus();return;}
   var req=(f==='corp'?['colOper']:['colab','colOper']).filter(function(k){return !$('n-'+k).value.trim();})[0];
-  if(req){$('msg').textContent='Informe o número aproximado de colaboradores.';$('n-'+req).focus();return;}
-  var faltam=svc.temas.filter(function(_,i){return !val('t'+i);}).length;
-  if(faltam){$('msg').textContent='Marque o nível de maturidade de todos os temas ('+faltam+' sem resposta).';return;}
-  if(!val('bud')){$('msg').textContent='Escolha uma faixa de investimento (pode ser "Ainda não definido").';return;}
-  enviar();
+  if(req){say('Informe o número aproximado de colaboradores.');$('n-'+req).focus();return;}
+  for(var i=0;i<ks.length;i++){var k=ks[i],svc=S[k];
+    var faltam=svc.temas.filter(function(_,j){return !val(k+'-t'+j);}).length;
+    if(faltam){say(svc.nome+': marque o nível de maturidade de todos os temas ('+faltam+' sem resposta).');return;}
+    if(!val(k+'-bud')){say(svc.nome+': escolha uma faixa de investimento (pode ser "Ainda não definido").');return;}
+  }
+  say('');enviar();
 });
 $('retry').onclick=enviar;
 $('copy').onclick=async function(){try{await navigator.clipboard.writeText($('out').value);this.textContent='Copiado';}catch(e){$('out').select();}};

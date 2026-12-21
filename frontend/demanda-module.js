@@ -35,7 +35,8 @@ var host,D,ITEMS=[],me='',F={svc:'',st:'NOVA',q:''},aberto={};
 function $(s){return host.querySelector(s);}
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
 function dBR(s){return s?String(s).slice(0,10).split('-').reverse().join('/'):'';}
-function link(k,cli){var u=location.origin+'/demanda?s='+k;if(cli)u+='&cli='+encodeURIComponent(cli);if(me)u+='&cons='+encodeURIComponent(me);return u;}
+/* k vazio = link único (o cliente marca um ou mais serviços; grava uma resposta por serviço). */
+function link(k,cli){var q=new URLSearchParams();if(k)q.set('s',k);if(cli)q.set('cli',cli);if(me)q.set('cons',me);var t=q.toString();return location.origin+'/demanda'+(t?'?'+t:'');}
 function msg(t,err){var m=$('.dm-msg');if(m){m.textContent=t;m.style.color=err?'#B3261E':'#8A7A78';}}
 function copiar(t,btn){
   var ok=function(){if(btn){var o=btn.textContent;btn.textContent='Copiado';setTimeout(function(){btn.textContent=o;},1600);}};
@@ -45,8 +46,10 @@ function copiar(t,btn){
 function render(){
   var S=D.SERVICOS,ks=Object.keys(S);
   host.innerHTML='<style>'+CSS+'</style><div class="dm">'+
-   '<div class="dm-card"><h2>Analisador de demanda</h2><p class="dm-sub">Envie o link do serviço para o cliente. As respostas ficam gravadas no SIGE e podem ser levadas para o módulo Propostas.</p>'+
+   '<div class="dm-card"><h2>Analisador de demanda</h2><p class="dm-sub">Envie o link para o cliente. Cada serviço marcado gera uma resposta própria. As respostas ficam gravadas no SIGE e podem ser levadas para o módulo Propostas.</p>'+
    '<div class="dm-row" style="margin-bottom:10px"><label for="dm-cli" style="font-size:12.5px;font-weight:700">Empresa (opcional, já vem preenchida no formulário)</label><input id="dm-cli" placeholder="Ex.: Aliança Metalúrgica" style="flex:1;min-width:220px"></div>'+
+   '<div class="dm-link" style="margin-bottom:8px;border-color:#8B3A42"><b>Link único · o cliente escolhe um ou mais serviços</b><div class="dm-row"><button type="button" class="dm-p" data-copy="">Copiar link</button><button type="button" class="dm-s" data-open="">Abrir</button></div></div>'+
+   '<p class="dm-sub" style="margin:4px 0 6px">Ou o link de um serviço específico:</p>'+
    '<div class="dm-links">'+ks.map(function(k){return '<div class="dm-link"><b>'+esc(S[k].nome)+'</b><div class="dm-row"><button type="button" class="dm-p" data-copy="'+k+'">Copiar link</button><button type="button" class="dm-s" data-open="'+k+'">Abrir</button></div></div>';}).join('')+'</div></div>'+
    '<div class="dm-card"><h2>Respostas recebidas</h2>'+
    '<div class="dm-row" style="margin:8px 0 10px"><select id="dm-fs" aria-label="Serviço"><option value="">Todos os serviços</option>'+ks.map(function(k){return '<option value="'+k+'">'+esc(S[k].nome)+'</option>';}).join('')+'</select>'+
